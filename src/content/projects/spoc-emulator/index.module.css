@@ -116,15 +116,17 @@
   touch-action: manipulation;
 }
 
-.controls button:hover:not(:disabled),
-.overlay button:hover:not(:disabled) {
-  border-color: #ffb000;
-}
-
 .controls button:focus-visible,
 .overlay button:focus-visible {
   outline: 2px solid #ffb000;
   outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .controls button:hover:not(:disabled),
+  .overlay button:hover:not(:disabled) {
+    border-color: #ffb000;
+  }
 }
 
 .controls button:disabled,

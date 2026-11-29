@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions, @typescript-eslint/no-unnecessary-condition, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
 
 // @ts-nocheck
-// Верный порт legacy/imposing_clocks/main.js: пять SVG-часов, Leaflet-карта в «Sunrise/Sunset»,
-// rAF-анимация стрелок. Без строгой типизации — наследие vanilla JS.
+// Верный порт старого vanilla-приложения «Imposing Clocks»: пять SVG-часов,
+// Leaflet-карта в «Sunrise/Sunset», rAF-анимация стрелок. Без строгой
+// типизации — наследие vanilla JS.
 
 const CLOCK_DIAMETER = 400
 const CLOCK_CENTER = CLOCK_DIAMETER / 2
@@ -1526,15 +1527,23 @@ export function mountClockGallery(root, title, hint) {
     showClock(currentIndex - 1)
   }
 
+  function focusRoot() {
+    root.focus({ preventScroll: true })
+  }
+
   hintMediaQuery = window.matchMedia('(max-width: 720px)')
   mountCurrentClock()
-  window.addEventListener('keydown', handleKeydown)
-  window.addEventListener('pointerup', handlePointerUp)
+  // Слушаем только область часов: глобальные обработчики перехватывали бы
+  // клавиши и тапы на всей странице (docs/AGENTS.md § Тесты/ввод).
+  root.addEventListener('pointerdown', focusRoot)
+  root.addEventListener('keydown', handleKeydown)
+  root.addEventListener('pointerup', handlePointerUp)
   hintMediaQuery.addEventListener('change', updateHint)
 
   return function destroy() {
-    window.removeEventListener('keydown', handleKeydown)
-    window.removeEventListener('pointerup', handlePointerUp)
+    root.removeEventListener('pointerdown', focusRoot)
+    root.removeEventListener('keydown', handleKeydown)
+    root.removeEventListener('pointerup', handlePointerUp)
     hintMediaQuery.removeEventListener('change', updateHint)
 
     if (activeClock && typeof activeClock.unmount === 'function') {

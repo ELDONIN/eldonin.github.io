@@ -5,7 +5,7 @@
 ## Обязательно
 
 - Требования — в `docs/REQUIREMENTS.md`, реализация — в `docs/IMPLEMENTATION.md`. При расхождении с кодом правильными считаются **требования**.
-- Единственная команда проверки — `pnpm check` (format:check + lint + typecheck + test + build). Перед завершением любой правки запускай её и добивайся нуля ошибок. Отдельных скриптов-проверок не создавай.
+- Единственная команда проверки — `pnpm check` (format:check + lint + typecheck + build + test). Перед завершением любой правки запускай её и добивайся нуля ошибок. Отдельных скриптов-проверок не создавай.
 - Не меняй `slug` существующих проектов/статей/виджетов после публикации — ломаются URL и ссылки.
 - Медиа статей — только в `public/media_articles/`, имена `^[a-z0-9][a-z0-9._-]*$`. Поддерживаемые расширения: png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf; прочее — ошибка сборки.
 - Legacy-порты на vanilla JS (`src/content/projects/ascii-collection/**`, `src/content/projects/imposing-clocks/clock.ts`) допускают `// @ts-nocheck` и точечный список `@typescript-eslint/no-unsafe-*` с причиной. Blanket `/* eslint-disable */` запрещён; полная типизация — в `docs/ROADMAP.md`.
@@ -25,7 +25,7 @@ app → content → features → shared
 ## Контент
 
 - **Статья** — Markdown в `src/content/articles/<slug>.md`. Запрещено: frontmatter, `#` (h1), HTML, `[[wikilinks]]`. Медиа — `/media_articles/<имя>`. Встраивание проекта/виджета — ` ```project slug=<slug> height=<px> `.
-- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Legacy-проект перед встраиванием переписывается на React; iframe не используется.
+- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Клавиатурные сокращения навешиваются на элемент проекта (`canvas`/root с фокусом), а не на `window`: иначе проект перехватывает ввод на всей странице. Legacy-проект перед встраиванием переписывается на React; iframe не используется.
 - **Виджет статьи** — `src/content/widgets/<slug>/index.tsx` (клиентский компонент; в реестре только `slug` и `load`, без меты). Встраивается блоком ` ```project `, в Playground не попадает.
 
 ## Стиль

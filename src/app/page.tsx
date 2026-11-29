@@ -1,4 +1,4 @@
-import { redirect } from 'next/navigation'
+import Link from 'next/link'
 import { pageMetadata } from '@/shared/lib/seo'
 
 export const metadata = pageMetadata({
@@ -9,6 +9,20 @@ export const metadata = pageMetadata({
   absoluteTitle: true,
 })
 
+/**
+ * Корень сайта — статический редирект на Playground (docs/REQUIREMENTS.md § Страницы).
+ * `redirect()` в статическом экспорте даёт пустую страницу ошибки до гидрации,
+ * поэтому редирект задан мета-тегом: он работает и без JavaScript.
+ */
 export default function Page() {
-  redirect('/playground')
+  return (
+    <>
+      <meta httpEquiv="refresh" content="0; url=/playground/" />
+      <p>
+        <Link href="/playground/" lang="en">
+          Go to Playground
+        </Link>
+      </p>
+    </>
+  )
 }

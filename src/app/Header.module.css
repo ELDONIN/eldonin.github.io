@@ -68,11 +68,6 @@
   cursor: pointer;
 }
 
-.themeBtn:hover {
-  color: var(--fg);
-  background: var(--code-bg);
-}
-
 .themeIcon {
   width: 22px;
   height: 22px;
@@ -131,6 +126,11 @@
     text-decoration: underline;
     text-decoration-color: var(--muted);
     text-underline-offset: 6px;
+  }
+
+  .themeBtn:hover {
+    color: var(--fg);
+    background: var(--code-bg);
   }
 }
 

@@ -34,8 +34,16 @@ export function rehypeMedia(options: RehypeMediaOptions) {
       }
 
       if (kind !== 'image') {
+        const rawAlt = typeof node.properties.alt === 'string' ? node.properties.alt : ''
+        const label = parseImageAlt(rawAlt).alt
         node.tagName = kind
-        node.properties = { src, controls: true }
+        node.properties = {
+          src,
+          controls: true,
+          preload: 'metadata',
+          ...(kind === 'video' ? { playsInline: true } : {}),
+          ...(label ? { ariaLabel: label } : {}),
+        }
         return
       }
 

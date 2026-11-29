@@ -269,8 +269,15 @@
   cursor: pointer;
 }
 
-.map-close-button:hover {
-  background: color-mix(in srgb, var(--fg) 14%, transparent);
+.map-close-button:focus-visible {
+  outline: 2px solid var(--clock-text);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .map-close-button:hover {
+    background: color-mix(in srgb, var(--fg) 14%, transparent);
+  }
 }
 
 .map-surface {

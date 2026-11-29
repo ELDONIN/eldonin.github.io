@@ -32,11 +32,11 @@
   "test": "vitest run",
   "format": "prettier --write .",
   "format:check": "prettier --check .",
-  "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test"
 }
 ```
 
-`pnpm check` — единая команда проверки, выполняется и в CI. Версия Node едина для CI и разработки (`.nvmrc`, `engines`). `src/content/articles` и `public` исключены из Prettier (контент ведётся в Obsidian, `public` — вендорные файлы).
+`pnpm check` — единая команда проверки, выполняется и в CI. Сборка идёт **до** тестов: так проверки готовой статики (`src/app/build.test.ts`) видят свежий `out/`, а не артефакт прошлого запуска. Версия Node едина для CI и разработки (`.nvmrc`, `engines`). `src/content/articles` и `public` исключены из Prettier (контент ведётся в Obsidian, `public` — вендорные файлы).
 
 ## 3. Конфигурация Next.js
 
@@ -124,7 +124,7 @@ interface EntryMeta {
 ````
 
 - `parseArticle` (в `features/articles/lib/parse.ts`) используют и страница при сборке, и тесты — правила проверяются одинаково, ошибки указывают файл и строку.
-- `remarkArticleRules` бросает ошибку (file:line) на: h1, HTML, `[[`, неверное медиа (`/media_articles/<имя>`, `^[a-z0-9][a-z0-9._-]*$`, расширение поддерживается, файл существует), неверный блок `project` (`slug` обязателен и входит в список, `height` — целое 100–2000, тело пустое).
+- `remarkArticleRules` бросает ошибку (file:line) на: h1, HTML, `[[`, неверное медиа (`/media_articles/<имя>`, `^[a-z0-9][a-z0-9._-]*$`, расширение поддерживается, файл существует) — и для картинок, и для обычных ссылок на медиа; неверный блок `project` (`slug` обязателен и входит в список, `height` — целое 100–2000, тело пустое).
 - `rehypeMedia`: `parseImageAlt(alt)` (`текст|300`, `текст|300x200`), `mediaKind` (image/video/audio/document), размеры изображений через `image-size` (против сдвигов вёрстки), `pdf` становится ссылкой со скачиванием.
 - Подсветка кода — `CodeBlock` (shiki) с двумя темами сразу: в разметке остаются `--shiki-light`/`--shiki-dark`, а нужную палитру выбирает тема сайта (`.prose` в `Prose.module.css`).
 - Карта компонентов (`features/articles/render.tsx`): `pre → CodeBlock`, `img → ArticleMedia`, `gnozila-project → Project`.
@@ -134,6 +134,7 @@ interface EntryMeta {
 - Canvas-проекты — через `shared/ui/CanvasHost`: создаёт `<canvas>`, следит за размером (`ResizeObserver`), крутит `requestAnimationFrame` только пока холст виден, вкладка активна и нет `prefers-reduced-motion`. Фабрика `createSketch(canvas, host)`.
 - DOM/SVG-проекты — через хуки `shared/lib/host` (`useElementSize`, `useActive`).
 - Встраивание в статью — `<Project slug height />` внутри `InView` (монтируется при первом пересечении видимости, `rootMargin: 200px`).
+- Клавиатура: обработчики живут на элементе проекта (`canvas`/root с `tabIndex`) и получают фокус по клику; `window`-слушатели не используются, чтобы не перехватывать ввод на странице (SPoC дополнительно проверяет фокус внутри экрана).
 - Legacy-приложения в iframe не запускаются: перед встраиванием проект переписывается на React (CanvasHost или хуки хоста) и оформляется токенами сайта. Vanilla-JS код допустим только как промежуточный этап портирования внутри `src/content/projects/<slug>/` (послабления — в `AGENTS.md`), в Playground и статью попадает только React-версия.
 - SMIL-тест — нативный React-проект: тексты вопросов и ключи — в `src/content/projects/smil-test/data/`, чистая логика — в `lib/` (`score.ts`, `answers.ts`, `extraScales.ts`), UI — в `ui/`. Профиль рисуется SVG вместо Flot; формат `localStorage` и экспорта совместим с legacy (`smil_answers_v1`).
 - ASCII Collection — арты лежат как есть в одном файле `src/content/projects/ascii-collection/ascii-arts.txt` и импортируются строкой через `?raw` (webpack `asset/source`, правило в `next.config.ts`), ссылки — в `ascii-links.ts`; данные доступны синхронно, без `fetch` и состояний загрузки. Шрифт `WebPlus_IBM_VGA_8x16.woff` остаётся в `public/projects/ascii-collection/`. При переходе на Turbopack `?raw` потребует `raw-loader` (см. `docs/ROADMAP.md`).
@@ -162,9 +163,10 @@ interface EntryMeta {
 
 ## 11. Тесты
 
-- Юнит-тесты чистой логики — рядом с кодом (`*.test.ts`): коллекция/теги/фильтр/`?tags=`, `normalizeUrl`, `parseImageAlt`, `mediaKind`/`isSupportedMedia` (включая pdf), `computeBufferSize`, `toCanonicalPath`, правила `remarkArticleRules` (включая pdf → ссылка), `pageMetadata`, `cx`, `rehypeFixMathml`, `rehypeUnwrapProject`, подсчёт и импорт/экспорт SMIL (включая parity-фикстуры из legacy).
+- Юнит-тесты чистой логики — рядом с кодом (`*.test.ts`): коллекция/теги/фильтр/`?tags=`, `normalizeUrl`, `parseImageAlt`, `mediaKind`/`isSupportedMedia` (включая pdf), `computeBufferSize`, `toCanonicalPath`, правила `remarkArticleRules` (включая pdf и ссылки на медиа), `pageMetadata`, `cx`, `rehypeFixMathml`, `rehypeUnwrapProject`, zod-схемы (календарные даты), контраст токенов темы, подсчёт и импорт/экспорт SMIL (включая parity-фикстуры из legacy).
 - `src/content/meta.test.ts` — zod-схемы на реальных манифестах (форматы полей, непустые списки, уникальность `title`/`slug`, уникальность `url` после нормализации, `updateDate ≥ createDate`).
 - `src/content/integrity.test.ts` (читает ФС, в бандл не попадает): папки проектов/виджетов совпадают со слагами (у каждой `index.tsx`), статьи проходят `parseArticle` с реальными слагами и медиа (включая поддерживаемые расширения), имена медиа `^[a-z0-9][a-z0-9._-]*$`, файлы в `public/` ≤ 50 МБ, есть `.nojekyll`.
+- `src/app/build.test.ts` (после `pnpm build`, иначе пропускается): корень редиректит на `/playground/` без JS, страницы всех проектов и статей существуют, локальные ассеты из HTML на месте.
 - Вручную после деплоя: `/sitemap.xml`, `/robots.txt`, исходный HTML статьи (`<h1>`, canonical, `og:*`), `/` → `/playground/`, 404, сброс прокрутки, мобильная раскладка.
 
 ## 12. Деплой: GitHub Pages

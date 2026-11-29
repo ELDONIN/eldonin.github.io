@@ -63,7 +63,7 @@ export default function Project() {
   return (
     <div className="clock-root">
       <main className="stage">
-        <section className="clock-view" ref={rootRef} aria-live="polite" />
+        <section className="clock-view" ref={rootRef} tabIndex={0} aria-label="Clock gallery" />
       </main>
       <aside className="clock-caption" aria-live="polite">
         <h2 className="clock-caption-title" ref={titleRef}>

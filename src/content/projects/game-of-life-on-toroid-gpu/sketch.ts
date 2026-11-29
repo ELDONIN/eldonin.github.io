@@ -1321,6 +1321,7 @@ export function createSketch(
   }
 
   function handlePointerDown(event: PointerEvent): void {
+    canvas.focus({ preventScroll: true })
     cancelResetAnimation()
     updateArcballBounds(canvas.getBoundingClientRect())
     if (event.button === 2) {
@@ -1413,6 +1414,7 @@ export function createSketch(
   }
 
   function bindEvents(): void {
+    canvas.tabIndex = 0
     canvas.addEventListener('pointerdown', onPointerDown)
     canvas.addEventListener('pointermove', onPointerMove)
     canvas.addEventListener('pointerup', onPointerUp)
@@ -1420,7 +1422,9 @@ export function createSketch(
     canvas.addEventListener('pointercancel', onPointerCancel)
     canvas.addEventListener('contextmenu', onContextMenu)
     canvas.addEventListener('wheel', onWheel, { passive: false })
-    window.addEventListener('keydown', onKeyDown)
+    // Холст получает фокус по клику и слушает клавиши сам: глобальные
+    // горячие клавиши перехватывали бы ввод на всей странице.
+    canvas.addEventListener('keydown', onKeyDown)
   }
 
   return {
@@ -1466,7 +1470,7 @@ export function createSketch(
       canvas.removeEventListener('pointercancel', onPointerCancel)
       canvas.removeEventListener('contextmenu', onContextMenu)
       canvas.removeEventListener('wheel', onWheel)
-      window.removeEventListener('keydown', onKeyDown)
+      canvas.removeEventListener('keydown', onKeyDown)
       stopThemeObserver()
     },
   }

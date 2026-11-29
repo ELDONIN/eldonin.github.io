@@ -60,6 +60,37 @@ describe('parseArticle: правила статей', () => {
     )
   })
 
+  it('ссылка на медиа проверяется так же, как картинка', () => {
+    expect(() => parseArticle('[Отчёт](/media_articles/doc.pdf)', options)).toThrow(
+      /файл медиа не существует/,
+    )
+    expect(() => parseArticle('[Отчёт](/media_articles/Bad.pdf)', options)).toThrow(
+      /неверное имя файла медиа/,
+    )
+  })
+
+  it('внешние ссылки не проверяются как медиа', () => {
+    expect(() => parseArticle('[Сайт](https://example.com/)', options)).not.toThrow()
+  })
+
+  it('видео получает controls, preload и подпись', () => {
+    const mediaDir = mkdtempSync(path.join(tmpdir(), 'gnozila-media-'))
+    writeFileSync(path.join(mediaDir, 'clip.mp4'), '')
+    const tree = parseArticle('![Демо|300](/media_articles/clip.mp4)', { ...options, mediaDir })
+    const videos: Element[] = []
+    visit(tree, 'element', (node) => {
+      if (node.tagName === 'video') videos.push(node)
+    })
+    expect(videos).toHaveLength(1)
+    expect(videos[0]?.properties).toMatchObject({
+      src: '/media_articles/clip.mp4',
+      controls: true,
+      preload: 'metadata',
+      playsInline: true,
+      ariaLabel: 'Демо',
+    })
+  })
+
   it('pdf превращается в ссылку на документ', () => {
     const mediaDir = mkdtempSync(path.join(tmpdir(), 'gnozila-media-'))
     writeFileSync(path.join(mediaDir, 'doc.pdf'), '')

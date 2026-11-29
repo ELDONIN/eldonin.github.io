@@ -12,6 +12,11 @@
   margin-bottom: var(--space-4);
 }
 
+.detail {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .button {
   display: inline-flex;
   align-items: center;

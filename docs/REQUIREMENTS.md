@@ -37,7 +37,7 @@
 
 ## 4. Страницы
 
-- **Playground** (`/playground/`, `/playground/<slug>/`): слева список проектов, справа — проект. Пустое состояние — «Select a project».
+- **Playground** (`/playground/`, `/playground/<slug>/`): слева список проектов, справа — проект. Пустое состояние — «Select a project». Корень `/` статически перенаправляет на `/playground/` (мета-редирект, работает без JavaScript).
 - **Articles** (`/articles/`, `/articles/<slug>/`): аналогично, справа — статья. Пустое состояние — «Select an article».
 - **Links** (`/links/`): список ссылок.
 - **404** — страница с сообщением и ссылкой на Playground.

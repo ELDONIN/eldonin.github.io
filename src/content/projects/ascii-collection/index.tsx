@@ -46,7 +46,7 @@ export default function Project() {
   return (
     <div className="ascii-root" ref={rootRef}>
       <main className="terminal-shell">
-        <pre className="terminal" ref={terminalRef} aria-live="polite" />
+        <pre className="terminal" ref={terminalRef} />
       </main>
     </div>
   )

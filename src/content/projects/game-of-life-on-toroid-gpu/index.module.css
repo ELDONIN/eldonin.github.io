@@ -20,8 +20,14 @@
   cursor: pointer;
 }
 
-.helpHint:hover {
+.helpHint:focus-visible {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .helpHint:hover {
+    opacity: 1;
+  }
 }
 
 .helpOverlay {

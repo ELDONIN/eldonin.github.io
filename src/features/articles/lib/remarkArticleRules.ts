@@ -35,27 +35,34 @@ export function remarkArticleRules(options: RemarkArticleRulesOptions) {
       if (node.value.includes('[[')) fail(node.position?.start.line, 'wikilinks [[…]] запрещены')
     })
 
-    visit(tree, 'image', (node) => {
-      const url = node.url
+    const checkMedia = (url: string, line: number | undefined): void => {
       const match = /^\/media_articles\/([^/]+)$/.exec(url)
       if (!match) {
-        fail(
-          node.position?.start.line,
-          `медиа должно быть вида /media_articles/<имя>, получено: ${url}`,
-        )
+        fail(line, `медиа должно быть вида /media_articles/<имя>, получено: ${url}`)
+        return
       }
-      const name = match?.[1] ?? ''
-      if (!MEDIA_NAME.test(name))
-        fail(node.position?.start.line, `неверное имя файла медиа: ${name}`)
+      const name = match[1] ?? ''
+      if (!MEDIA_NAME.test(name)) fail(line, `неверное имя файла медиа: ${name}`)
       if (!isSupportedMedia(url)) {
         fail(
-          node.position?.start.line,
+          line,
           `неподдерживаемый тип медиа: ${name} (png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf)`,
         )
       }
       if (!existsSync(path.join(options.mediaDir, name))) {
-        fail(node.position?.start.line, `файл медиа не существует: ${name}`)
+        fail(line, `файл медиа не существует: ${name}`)
       }
+    }
+
+    visit(tree, 'image', (node) => {
+      checkMedia(node.url, node.position?.start.line)
+    })
+
+    // Обычная ссылка на медиа проверяется теми же правилами: файл может пропасть,
+    // а сборка об этом не узнает (docs/IMPLEMENTATION.md § Markdown-конвейер статей).
+    visit(tree, 'link', (node) => {
+      if (!node.url.startsWith('/media_articles/')) return
+      checkMedia(node.url, node.position?.start.line)
     })
 
     visit(tree, 'code', (node) => {

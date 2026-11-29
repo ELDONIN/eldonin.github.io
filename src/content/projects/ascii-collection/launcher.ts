@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions, @typescript-eslint/no-unnecessary-condition, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
 // Главная страница: слева панель вкладок (ARTS, GAMES, SETTINGS, LINKS), справа от
 // двойного разделителя - содержимое выбранной вкладки.
 //
@@ -23,9 +20,94 @@ import {
   textLength,
 } from './core'
 import { ASCII_ARTS } from './ascii-arts'
+import type { AsciiArt } from './ascii-arts'
 import { ASCII_LINKS } from './ascii-links'
+import type {
+  AppContext,
+  Mark,
+  PointerEventLike,
+  Program,
+  SettingsApi,
+  TerminalCell,
+} from './types'
 
-const TABS = [
+type Canvas = string[][]
+
+interface Area {
+  x: number
+  y: number
+  width: number
+  height: number
+  footerY: number
+}
+
+interface ArtBox {
+  index: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface ArtLayout {
+  key: string
+  boxes: ArtBox[]
+  total: number
+}
+
+interface ArtViewState {
+  scroll: number
+  active: number
+  layout: ArtLayout | null
+  viewHeight: number
+}
+
+interface ListState {
+  index: number
+  hover: number
+  kbd: boolean
+}
+
+interface LauncherHits {
+  big: boolean
+  arts?: { area: Area; boxes: ArtBox[]; scroll: number }
+  games?: { x: number; y: number; width: number; count: number }
+  links?: { x: number; y: number; width: number; count: number }
+}
+
+interface LauncherState {
+  tab: number | null
+  arts: ArtViewState
+  games: ListState
+  links: ListState
+  hits: LauncherHits | null
+  itemsTop: number
+  hint: string[]
+  ctx: AppContext | null
+  settings: SettingsApi | null
+}
+
+type LauncherHit =
+  | { kind: 'tab'; index: number }
+  | { kind: 'art'; index: number }
+  | { kind: 'game'; index: number }
+  | { kind: 'link'; index: number }
+
+export interface LauncherApi {
+  render(ctx: AppContext, settings: SettingsApi): string
+  onKeyDown(ctx: AppContext, event: KeyboardEvent, settings: SettingsApi): void
+  onPointerMove(ctx: AppContext, event: PointerEventLike): void
+  onPointerDown(ctx: AppContext, event: PointerEventLike, settings: SettingsApi): void
+  onWheel(ctx: AppContext, event: PointerEventLike): void
+  renderSidebar(ctx: AppContext): string[]
+  hitSidebar(ctx: AppContext, event: PointerEventLike): number
+  openTab(ctx: AppContext, index: number): void
+  serialize(): { tab: number | null }
+  restore(saved: unknown): void
+  reset(): void
+}
+
+const TABS: readonly { id: 'arts' | 'games' | 'settings' | 'links'; label: string }[] = [
   { id: 'arts', label: 'Arts' },
   { id: 'games', label: 'Games' },
   { id: 'settings', label: 'Settings' },
@@ -36,7 +118,7 @@ const TAB_GAMES = 1
 const TAB_SETTINGS = 2
 const TAB_LINKS = 3
 // Порядок игр на вкладке GAMES.
-const GAME_IDS = ['render3d', 'gameoflife', 'snake']
+const GAME_IDS: readonly string[] = ['render3d', 'gameoflife', 'snake']
 
 // Название сайта крупными буквами: ASCII и Collection.
 const TITLE_LINES = [...BANNERS.ascii, ...BANNERS.collection]
@@ -61,8 +143,8 @@ const SCROLL_STEP = 3
 
 export const CONTENT_COLS = CONTENT_X
 
-export function createLauncher() {
-  const state = {
+export function createLauncher(): LauncherApi {
+  const state: LauncherState = {
     tab: null, // null - ничего не выбрано, показывается "Click on the menu item"
     arts: { scroll: 0, active: -1, layout: null, viewHeight: 0 },
     // hover - пункт под мышью, kbd - выбор стрелками (подсвечивается, пока мышь не сдвинули)
@@ -80,18 +162,20 @@ export function createLauncher() {
     return { tab: state.tab }
   }
 
-  function restore(saved) {
-    const tab = saved && typeof saved.tab === 'number' ? Math.floor(saved.tab) : null
+  function restore(saved: unknown): void {
+    const record = typeof saved === 'object' && saved !== null ? (saved as { tab?: unknown }) : null
+    const raw = record?.tab
+    const tab = typeof raw === 'number' ? Math.floor(raw) : null
     state.tab = tab !== null && tab >= 0 && tab < TABS.length ? tab : null
   }
 
-  function reset() {
+  function reset(): void {
     restore(null)
     state.arts.scroll = 0
     state.arts.active = -1
   }
 
-  function selectTab(ctx, index) {
+  function selectTab(ctx: AppContext, index: number): void {
     state.tab = index
     state.games.hover = -1
     state.games.kbd = false
@@ -105,19 +189,19 @@ export function createLauncher() {
   }
 
   // ---------- render ----------
-  function isBigTab(settings) {
+  function isBigTab(settings: SettingsApi): boolean {
     return state.tab === TAB_GAMES || (state.tab === TAB_SETTINGS && settings.isBig())
   }
 
-  function render(ctx, settings) {
+  function render(ctx: AppContext, settings: SettingsApi): string {
     state.ctx = ctx
     state.settings = settings
     const cols = ctx.viewportCols
     const rows = ctx.viewportRows
     const canvas = createCanvas(cols, rows)
-    const marks = []
+    const marks: Mark[] = []
     const footerY = rows - FOOTER_ROWS
-    const area = {
+    const area: Area = {
       x: CONTENT_X,
       y: CONTENT_TOP,
       width: Math.max(10, cols - CONTENT_X - 2),
@@ -127,8 +211,8 @@ export function createLauncher() {
 
     // Крупный слой: своя сетка, каждая клетка вдвое больше.
     const big = isBigTab(settings)
-    let layer = null
-    let target = { canvas, marks, area }
+    let layer: { canvas: Canvas; marks: Mark[] } | null = null
+    let target: { canvas: Canvas; marks: Mark[]; area: Area } = { canvas, marks, area }
     if (big) {
       const bigCols = Math.max(10, Math.floor((cols - CONTENT_X - 2) / BIG_SCALE))
       // Крупный слой занимает область над подсказкой; подсказка всегда рисуется обычным шрифтом.
@@ -151,7 +235,7 @@ export function createLauncher() {
         drawArts(canvas, marks, area)
         break
       case TAB_GAMES:
-        drawGames(target.canvas, target.marks, target.area)
+        drawGames(target.canvas, target.marks, target.area, ctx)
         break
       case TAB_SETTINGS:
         drawSettings(target.canvas, target.marks, target.area, ctx, settings)
@@ -169,13 +253,13 @@ export function createLauncher() {
 
     let html = charRowsToHtml(canvas, marks)
     if (layer) {
-      html += `<div class="biglayer" style="left:${CONTENT_X}ch;top:${CONTENT_TOP * 16}px"><div class="big">${charRowsToHtml(layer.canvas, layer.marks)}</div></div>`
+      html += `<div class="biglayer" style="left:${String(CONTENT_X)}ch;top:${String(CONTENT_TOP * 16)}px"><div class="big">${charRowsToHtml(layer.canvas, layer.marks)}</div></div>`
     }
     return html
   }
 
   // Панель вкладок отдельно: рисуется слева от запущенной игры.
-  function renderSidebar(ctx) {
+  function renderSidebar(ctx: AppContext): string[] {
     state.ctx = ctx
     const rows = ctx.viewportRows
     const canvas = createCanvas(CONTENT_X, rows)
@@ -185,17 +269,17 @@ export function createLauncher() {
   }
 
   // Номер вкладки под курсором (для клика по панели во время игры) или -1.
-  function hitSidebar(ctx, event) {
+  function hitSidebar(ctx: AppContext, event: PointerEventLike): number {
     const cell = getTerminalCell(ctx, event.clientX, event.clientY, true)
     const hit = cell ? hitTest(cell) : null
     return hit && hit.kind === 'tab' ? hit.index : -1
   }
 
-  function openTab(ctx, index) {
+  function openTab(ctx: AppContext, index: number): void {
     selectTab(ctx, index)
   }
 
-  function drawSidebar(canvas, rows) {
+  function drawSidebar(canvas: Canvas, rows: number): void {
     TITLE_LINES.forEach((line, row) => {
       drawText(canvas, TITLE_X, TITLE_ROW + row, line)
     })
@@ -212,14 +296,14 @@ export function createLauncher() {
     })
   }
 
-  function drawDivider(canvas) {
+  function drawDivider(canvas: Canvas): void {
     for (let row = 0; row < canvas.length; row += 1) {
       drawText(canvas, DIVIDER_COL, row, row === SEPARATOR_ROW ? BOX_DOUBLE.rt : BOX_DOUBLE.v)
     }
   }
 
   // ----- ARTS -----
-  function drawArts(canvas, marks, area) {
+  function drawArts(canvas: Canvas, marks: Mark[], area: Area): void {
     const arts = ASCII_ARTS
     if (!arts.length) {
       drawCentered(canvas, area, ['No arts yet.'])
@@ -239,6 +323,7 @@ export function createLauncher() {
       }
 
       const art = arts[box.index]
+      if (!art) return
       const hot = box.index === view.active
       buildArtBox(art, box.w, hot).forEach((line, row) => {
         const y = top + row
@@ -252,6 +337,7 @@ export function createLauncher() {
           const left = area.x + box.x
           const to = Math.min(area.x + area.width, left + box.w)
           const cells = canvas[y]
+          if (!cells) return
           if (row !== 1) {
             for (let x = left; x < to; x += 1) {
               cells[x] = ' '
@@ -269,19 +355,20 @@ export function createLauncher() {
     drawFooter(canvas, area, [
       ['LMB - Open art', 'WHEEL - Scroll', 'ARROWS - Select', 'ENTER - Open'],
     ])
-    state.hits.arts = { area, boxes: layout.boxes, scroll: view.scroll }
+    if (state.hits) state.hits.arts = { area, boxes: layout.boxes, scroll: view.scroll }
   }
 
   // Арты раскладываются как стикеры: каждый занимает самое верхнее и левое свободное
   // место, где помещается, поэтому маленькие арты заполняют пустоты рядом с большими.
-  function getArtLayout(arts, width) {
-    const key = `${arts.length}:${width}`
-    if (state.arts.layout && state.arts.layout.key === key) {
-      return state.arts.layout
+  function getArtLayout(arts: readonly AsciiArt[], width: number): ArtLayout {
+    const key = `${String(arts.length)}:${String(width)}`
+    const cached = state.arts.layout
+    if (cached && cached.key === key) {
+      return cached
     }
 
-    const occupied = [] // occupied[y][x] - клетка занята (с зазором в один символ)
-    const isFree = (x, y, w, h) => {
+    const occupied: boolean[][] = [] // occupied[y][x] - клетка занята (с зазором в один символ)
+    const isFree = (x: number, y: number, w: number, h: number): boolean => {
       for (let row = y; row < y + h; row += 1) {
         const line = occupied[row]
         if (line) {
@@ -294,22 +381,23 @@ export function createLauncher() {
       }
       return true
     }
-    const occupy = (x, y, w, h) => {
+    const occupy = (x: number, y: number, w: number, h: number): void => {
       for (let row = y; row < y + h + 1; row += 1) {
-        occupied[row] = occupied[row] || []
+        const line = occupied[row] ?? []
+        occupied[row] = line
         for (let col = x; col < x + w + 1; col += 1) {
-          occupied[row][col] = true
+          line[col] = true
         }
       }
     }
 
-    const boxes = []
+    const boxes: ArtBox[] = []
     let total = 0
     arts.forEach((art, index) => {
       const w = Math.max(art.width, textLength(art.caption)) + 4
       const h = art.height + 2 + (art.caption ? 2 : 0)
       const limit = Math.max(width, w)
-      let spot = null
+      let spot: { x: number; y: number } | null = null
       for (let y = 0; spot === null; y += 1) {
         for (let x = 0; x + w <= limit; x += 1) {
           if (isFree(x, y, w, h)) {
@@ -336,12 +424,14 @@ export function createLauncher() {
 
   // Арт в одинарной таблице, название (если есть) сверху отдельной строкой.
   // Наведённый арт: верхняя линия над названием из ▄, линия под названием из ▀.
-  function buildArtBox(art, width, hot) {
+  function buildArtBox(art: AsciiArt, width: number, hot: boolean): string[] {
     const b = BOX_SINGLE
-    const row = (text) => `${b.v} ${padText(text, width - 4)} ${b.v}`
+    const row = (text: string): string => `${b.v} ${padText(text, width - 4)} ${b.v}`
     // Наведённая строка названия: по бокам заполненные ▐ и ▌ вместо вертикальных линий.
-    const captionRow = (text) => (hot ? `▐ ${padText(text, width - 4)} ▌` : row(text))
-    const rule = (left, fill, right) => `${left}${fill.repeat(width - 2)}${right}`
+    const captionRow = (text: string): string =>
+      hot ? `▐ ${padText(text, width - 4)} ▌` : row(text)
+    const rule = (left: string, fill: string, right: string): string =>
+      `${left}${fill.repeat(width - 2)}${right}`
     const lines = [rule(b.tl, hot ? '▄' : b.h, b.tr)]
     if (art.caption) {
       lines.push(captionRow(art.caption))
@@ -352,12 +442,12 @@ export function createLauncher() {
     return lines
   }
 
-  function drawScrollbar(canvas, area, total, scroll) {
+  function drawScrollbar(canvas: Canvas, area: Area, total: number, scroll: number): void {
     if (total <= area.height) {
       return
     }
 
-    const x = canvas[0].length - 1
+    const x = (canvas[0]?.length ?? 1) - 1
     const thumb = Math.max(1, Math.round((area.height * area.height) / total))
     const travel = area.height - thumb
     const start = Math.round((scroll / (total - area.height)) * travel)
@@ -367,15 +457,16 @@ export function createLauncher() {
   }
 
   // ----- GAMES -----
-  function drawGames(canvas, marks, area) {
-    const programs = gamePrograms(state.ctx)
-    const labels = programs.map((program) => program.label)
+  function drawGames(canvas: Canvas, marks: Mark[], area: Area, ctx: AppContext): void {
+    const programs = gamePrograms(ctx)
+    const labels = programs.map((program) => program.label ?? program.id)
     const table = buildTable(
       [Math.max(14, ...labels.map((label) => label.length))],
       ['Game'],
       labels.map((label) => [label]),
     )
-    const x = centerX(area, table[0].length)
+    const tableWidth = table[0]?.length ?? 0
+    const x = centerX(area, tableWidth)
     const y = centerY(area, table.length)
     table.forEach((line, row) => {
       drawText(canvas, x, y + row, line, area.width)
@@ -384,19 +475,29 @@ export function createLauncher() {
     const highlighted =
       state.games.hover >= 0 ? state.games.hover : state.games.kbd ? state.games.index : -1
     if (highlighted >= 0) {
-      addMark(marks, y + 3 + highlighted, x + 1, x + table[0].length - 1, 'hl')
+      addMark(marks, y + 3 + highlighted, x + 1, x + tableWidth - 1, 'hl')
     }
 
     drawFooter(canvas, area, [['UP/DOWN - Select', 'LMB/ENTER - Open']])
-    state.hits.games = { x, y: y + 3, width: table[0].length, count: programs.length }
+    if (state.hits) {
+      state.hits.games = { x, y: y + 3, width: tableWidth, count: programs.length }
+    }
   }
 
-  function gamePrograms(ctx) {
-    return GAME_IDS.map((id) => ctx.programs.find((program) => program.id === id)).filter(Boolean)
+  function gamePrograms(ctx: AppContext): Program[] {
+    return GAME_IDS.map((id) => ctx.programs.find((program) => program.id === id)).filter(
+      (program): program is Program => program !== undefined,
+    )
   }
 
   // ----- SETTINGS -----
-  function drawSettings(canvas, marks, area, ctx, settings) {
+  function drawSettings(
+    canvas: Canvas,
+    marks: Mark[],
+    area: Area,
+    ctx: AppContext,
+    settings: SettingsApi,
+  ): void {
     const view = settings.renderInline(ctx, {
       maxRows: area.height,
       maxWidth: area.width,
@@ -414,7 +515,7 @@ export function createLauncher() {
   }
 
   // ----- LINKS -----
-  function drawLinks(canvas, marks, area) {
+  function drawLinks(canvas: Canvas, marks: Mark[], area: Area): void {
     const links = ASCII_LINKS
     if (!links.length) {
       drawCentered(canvas, area, ['No links yet.'])
@@ -431,7 +532,8 @@ export function createLauncher() {
       ['Description', 'Link'],
       links.map((link) => [link.name, link.url]),
     )
-    const x = centerX(area, table[0].length)
+    const tableWidth = table[0]?.length ?? 0
+    const x = centerX(area, tableWidth)
     const y = centerY(area, table.length)
     table.forEach((line, row) => {
       drawText(canvas, x, y + row, line, area.width)
@@ -440,15 +542,23 @@ export function createLauncher() {
     const highlighted =
       state.links.hover >= 0 ? state.links.hover : state.links.kbd ? state.links.index : -1
     if (highlighted >= 0) {
-      addMark(marks, y + 3 + highlighted, x + 1, x + table[0].length - 1, 'hl')
+      addMark(marks, y + 3 + highlighted, x + 1, x + tableWidth - 1, 'hl')
     }
 
     drawFooter(canvas, area, [['UP/DOWN - Select', 'LMB/ENTER - Open']])
-    state.hits.links = { x, y: y + 3, count: links.length, width: table[0].length }
+    if (state.hits) {
+      state.hits.links = { x, y: y + 3, count: links.length, width: tableWidth }
+    }
   }
 
   // Блок строк по центру области по горизонтали (и по вертикали при middle).
-  function drawCentered(canvas, area, lines, middle = false, vertical = false) {
+  function drawCentered(
+    canvas: Canvas,
+    area: Area,
+    lines: readonly string[],
+    middle = false,
+    vertical = false,
+  ): void {
     const width = Math.max(...lines.map((line) => textLength(line)))
     const x = centerX(area, width)
     const y = middle || vertical ? centerY(area, lines.length) : area.y
@@ -457,26 +567,26 @@ export function createLauncher() {
     })
   }
 
-  function centerX(area, width) {
+  function centerX(area: Area, width: number): number {
     return area.x + Math.max(0, Math.floor((area.width - width) / 2))
   }
 
-  function centerY(area, height) {
+  function centerY(area: Area, height: number): number {
     return area.y + Math.max(0, Math.floor((area.height - height) / 2))
   }
 
   // Подсказка без рамки по центру области у нижнего края.
-  function drawFooter(canvas, area, rows) {
+  function drawFooter(canvas: Canvas, area: Area, rows: readonly (readonly string[])[]): void {
     drawHint(canvas, area, buildHintText(rows))
   }
 
   // Подсказка запоминается и рисуется в конце обычным шрифтом (16px), даже если вкладка крупная.
-  function drawHint(canvas, area, lines) {
-    state.hint = lines
+  function drawHint(_canvas: Canvas, _area: Area, lines: string[] | undefined): void {
+    state.hint = lines ?? []
   }
 
   // ---------- keyboard ----------
-  function onKeyDown(ctx, event, settings) {
+  function onKeyDown(ctx: AppContext, event: KeyboardEvent, settings: SettingsApi): void {
     state.ctx = ctx
     if (state.tab === null) {
       return
@@ -501,7 +611,12 @@ export function createLauncher() {
   }
 
   // Стрелки подсвечивают пункт, Enter запускает подсвеченный.
-  function handleListKey(event, list, count, activate) {
+  function handleListKey(
+    event: KeyboardEvent,
+    list: ListState,
+    count: number,
+    activate: (index: number) => void,
+  ): void {
     if (!count) {
       return
     }
@@ -522,7 +637,7 @@ export function createLauncher() {
     }
   }
 
-  function handleArtsKey(ctx, event) {
+  function handleArtsKey(ctx: AppContext, event: KeyboardEvent): void {
     const view = state.arts
     const layout = view.layout
     if (!layout) {
@@ -569,7 +684,7 @@ export function createLauncher() {
   }
 
   // Стрелки двигают выбор к ближайшему арту в этом направлении (по центрам карточек).
-  function moveArtSelection(view, layout, key) {
+  function moveArtSelection(view: ArtViewState, layout: ArtLayout, key: string): void {
     const boxes = layout.boxes
     if (!boxes.length) {
       return
@@ -577,7 +692,8 @@ export function createLauncher() {
 
     const current = boxes.find((box) => box.index === view.active)
     if (!current) {
-      const first = boxes.find((box) => box.y + box.h > view.scroll) || boxes[0]
+      const first = boxes.find((box) => box.y + box.h > view.scroll) ?? boxes[0]
+      if (!first) return
       view.active = first.index
       scrollToBox(view, first)
       return
@@ -585,7 +701,7 @@ export function createLauncher() {
 
     const cx = current.x + current.w / 2
     const cy = current.y + current.h / 2
-    let target = null
+    const selection: { target: ArtBox | null } = { target: null }
     let best = Infinity
     boxes.forEach((box) => {
       if (box === current) {
@@ -603,17 +719,18 @@ export function createLauncher() {
       const score = along + 2 * Math.abs(across)
       if (score < best) {
         best = score
-        target = box
+        selection.target = box
       }
     })
 
+    const target = selection.target
     if (target) {
       view.active = target.index
       scrollToBox(view, target)
     }
   }
 
-  function scrollToBox(view, box) {
+  function scrollToBox(view: ArtViewState, box: ArtBox): void {
     if (box.y < view.scroll) {
       view.scroll = box.y
     } else if (box.y + box.h > view.scroll + view.viewHeight) {
@@ -622,25 +739,25 @@ export function createLauncher() {
   }
 
   // ---------- mouse ----------
-  function onPointerMove(ctx, event) {
+  function onPointerMove(ctx: AppContext, event: PointerEventLike): void {
     state.ctx = ctx
     const cell = getTerminalCell(ctx, event.clientX, event.clientY)
     const hit = cell ? hitTest(cell) : null
-    state.arts.active = hit && hit.kind === 'art' ? hit.index : -1
-    state.games.hover = hit && hit.kind === 'game' ? hit.index : -1
-    state.links.hover = hit && hit.kind === 'link' ? hit.index : -1
+    state.arts.active = hit?.kind === 'art' ? hit.index : -1
+    state.games.hover = hit?.kind === 'game' ? hit.index : -1
+    state.links.hover = hit?.kind === 'link' ? hit.index : -1
     state.games.kbd = false
     state.links.kbd = false
 
     let overSetting = false
     if (state.settings) {
-      const inContent = cell && state.tab === TAB_SETTINGS && cell.col >= CONTENT_X
+      const inContent = cell !== null && state.tab === TAB_SETTINGS && cell.col >= CONTENT_X
       overSetting = state.settings.pointerMove(ctx, inContent ? toLayerCell(cell) : null)
     }
     ctx.terminal.style.cursor = hit || overSetting ? 'pointer' : 'default'
   }
 
-  function onPointerDown(ctx, event, settings) {
+  function onPointerDown(ctx: AppContext, event: PointerEventLike, settings: SettingsApi): void {
     state.ctx = ctx
     if (event.button !== 0) {
       return
@@ -676,7 +793,7 @@ export function createLauncher() {
   }
 
   // Что находится под клеткой терминала.
-  function hitTest(cell) {
+  function hitTest(cell: TerminalCell): LauncherHit | null {
     if (cell.col >= 0 && cell.col < SIDEBAR_WIDTH) {
       const index = Math.floor((cell.row - state.itemsTop) / ITEM_HEIGHT)
       return cell.row >= state.itemsTop && index >= 0 && index < TABS.length
@@ -732,7 +849,7 @@ export function createLauncher() {
   }
 
   // Клетка экрана -> клетка слоя вкладки (для крупного слоя делится на 2); null вне области.
-  function toLayerCell(cell) {
+  function toLayerCell(cell: TerminalCell): TerminalCell | null {
     if (!state.hits || !state.hits.big) {
       return cell
     }
@@ -741,10 +858,10 @@ export function createLauncher() {
     return col >= 0 && row >= 0 ? { col, row } : null
   }
 
-  function onWheel(ctx, event) {
+  function onWheel(ctx: AppContext, event: PointerEventLike): void {
     event.preventDefault()
     if (state.tab === TAB_SETTINGS && state.settings) {
-      state.settings.onWheel(ctx, Math.sign(event.deltaY))
+      state.settings.onWheel(ctx, Math.sign(event.deltaY ?? 0))
       return
     }
 
@@ -756,12 +873,12 @@ export function createLauncher() {
     const maxScroll = Math.max(0, view.layout.total - view.viewHeight)
     view.scroll = Math.min(
       maxScroll,
-      Math.max(0, view.scroll + Math.sign(event.deltaY) * SCROLL_STEP),
+      Math.max(0, view.scroll + Math.sign(event.deltaY ?? 0) * SCROLL_STEP),
     )
   }
 
   // ---------- actions ----------
-  function openArt(ctx, index) {
+  function openArt(ctx: AppContext, index: number): void {
     if (ASCII_ARTS[index]) {
       ctx.terminal.style.cursor = 'default'
       state.arts.active = index
@@ -769,7 +886,7 @@ export function createLauncher() {
     }
   }
 
-  function startGame(ctx, index) {
+  function startGame(ctx: AppContext, index: number): void {
     const program = gamePrograms(ctx)[index]
     if (program) {
       ctx.terminal.style.cursor = 'default'
@@ -779,7 +896,7 @@ export function createLauncher() {
     }
   }
 
-  function openLink(index) {
+  function openLink(index: number): void {
     const link = ASCII_LINKS[index]
     if (link && /^https?:\/\//i.test(link.url)) {
       window.open(link.url, '_blank', 'noopener,noreferrer')
@@ -802,45 +919,47 @@ export function createLauncher() {
 }
 
 // ---------- canvas helpers ----------
-function createCanvas(cols, rows) {
-  return Array.from({ length: rows }, () => new Array(cols).fill(' '))
+function createCanvas(cols: number, rows: number): Canvas {
+  return Array.from({ length: rows }, () => new Array<string>(cols).fill(' '))
 }
 
-function drawText(canvas, x, y, text, maxWidth = Infinity) {
+function drawText(canvas: Canvas, x: number, y: number, text: string, maxWidth = Infinity): void {
   if (y < 0 || y >= canvas.length) {
     return
   }
 
   const row = canvas[y]
+  if (!row) return
   const limit = Math.min(row.length, x + maxWidth)
   const chars = Array.from(text)
-  for (let i = 0; i < chars.length; i += 1) {
-    const px = x + i
+  for (let index = 0; index < chars.length; index += 1) {
+    const px = x + index
     if (px < 0) {
       continue
     }
     if (px >= limit) {
       break
     }
-    row[px] = chars[i]
+    const char = chars[index]
+    if (char !== undefined) row[px] = char
   }
 }
 
 // Плашка названия наведённого арта: полоса от середины первой клетки до середины последней.
 // row 0 - нижняя половина клеток, 1 - целиком (текст инвертируется), 2 - верхняя половина.
-function barStyle(row) {
+function barStyle(row: number): string {
   const height = row === 1 ? '100%' : '50%'
   const position = row === 0 ? '100%' : '0'
   const color = row === 1 ? 'color:var(--bg);' : ''
   return `${color}background-image:linear-gradient(var(--text),var(--text));background-repeat:no-repeat;background-size:calc(100% - 1ch) ${height};background-position:0.5ch ${position}`
 }
 
-function addMark(marks, row, from, to, cls) {
+function addMark(marks: Mark[], row: number, from: number, to: number, cls: string): void {
   if (to > from) {
     marks.push({ row, from, to, cls })
   }
 }
 
-function padText(text, width) {
+function padText(text: string, width: number): string {
   return text + ' '.repeat(Math.max(0, width - textLength(text)))
 }

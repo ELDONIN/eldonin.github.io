@@ -1,10 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
-// Панель настроек "Color change": основная единица - сочетание (название + цвет текста +
-// цвет фона). Есть 10 готовых сочетаний; свои сохраняются в localStorage.
-// Карточка сочетания рисуется в его собственных цветах.
-
 import {
   STORAGE_KEYS,
   buildHintText,
@@ -12,8 +5,28 @@ import {
   readStorageJson,
   writeStorageJson,
 } from '../core'
+import type {
+  AppContext,
+  Hit,
+  HitAction,
+  Mark,
+  Panel,
+  PanelApi,
+  PanelResult,
+  PanelView,
+} from '../types'
 
-export const PRESETS = [
+// Панель настроек "Color change": основная единица - сочетание (название + цвет текста +
+// цвет фона). Есть готовые сочетания; свои сохраняются в localStorage.
+// Карточка сочетания рисуется в его собственных цветах.
+
+export interface Combo {
+  name: string
+  text: string
+  background: string
+}
+
+export const PRESETS: readonly Combo[] = [
   // Классические люминофоры старых мониторов (мягкие, не кислотные).
   { name: 'White', text: '#ececec', background: '#0b0b0b' },
   { name: 'Amber', text: '#ffb000', background: '#140d00' },
@@ -44,7 +57,29 @@ const LIST_OVERHEAD = 4
 const WHEEL_STEP = 5
 const FIELD_LABELS = ['Name', 'Text', 'Background']
 
-export function createColorPanel() {
+interface EditState {
+  id: number | null
+  name: string
+  text: string
+  bg: string
+  field: number
+  fresh: boolean
+  error: string
+  cursorOpen(index: number): boolean
+}
+
+interface ColorState {
+  mode: 'list' | 'edit'
+  index: number
+  scroll: number
+  follow: boolean
+  grid: number[][]
+  custom: Combo[]
+  message: string
+  edit: EditState | null
+}
+
+export function createColorPanel(): Panel<ColorState> {
   return {
     id: 'color',
     label: 'Color change',
@@ -59,7 +94,7 @@ export function createColorPanel() {
   }
 }
 
-function createState() {
+function createState(): ColorState {
   return {
     mode: 'list', // "list" | "edit"
     index: 0,
@@ -72,7 +107,7 @@ function createState() {
   }
 }
 
-function enter(ps, ctx) {
+function enter(ps: ColorState, ctx: AppContext): void {
   ps.custom = loadCustom()
   ps.mode = 'list'
   ps.edit = null
@@ -83,24 +118,30 @@ function enter(ps, ctx) {
 }
 
 // ---------- data ----------
-function allCombos(ps) {
+function allCombos(ps: ColorState): Combo[] {
   return [...PRESETS, ...ps.custom]
 }
 
-function loadCustom() {
+function isStoredCombo(value: unknown): value is Combo {
+  if (typeof value !== 'object' || value === null) return false
+  const item = value as Record<string, unknown>
+  return (
+    typeof item.name === 'string' &&
+    typeof item.text === 'string' &&
+    typeof item.background === 'string' &&
+    isHex(normalizeHex(item.text)) &&
+    isHex(normalizeHex(item.background))
+  )
+}
+
+function loadCustom(): Combo[] {
   const saved = readStorageJson(STORAGE_KEYS.schemes)
   if (!Array.isArray(saved)) {
     return []
   }
 
   return saved
-    .filter(
-      (item) =>
-        item &&
-        typeof item.name === 'string' &&
-        isHex(normalizeHex(item.text)) &&
-        isHex(normalizeHex(item.background)),
-    )
+    .filter(isStoredCombo)
     .slice(0, MAX_CUSTOM)
     .map((item) => ({
       name: item.name.slice(0, NAME_MAX),
@@ -109,24 +150,26 @@ function loadCustom() {
     }))
 }
 
-function saveCustom(ps) {
+function saveCustom(ps: ColorState): void {
   writeStorageJson(STORAGE_KEYS.schemes, ps.custom)
 }
 
-function isActive(combo, ctx) {
+function isActive(combo: Combo, ctx: AppContext): boolean {
   const colors = ctx.getConsoleColors()
   return (
     normalizeHex(colors.text) === combo.text && normalizeHex(colors.background) === combo.background
   )
 }
 
-function applyCombo(ctx, combo) {
+function applyCombo(ctx: AppContext, combo: Combo): void {
   ctx.applyConsoleColors(combo.text, combo.background)
   ctx.persistConsoleSettings()
 }
 
 // ---------- cards ----------
-function cardLines(combo, active) {
+type Colors = Pick<Combo, 'text' | 'background'>
+
+function cardLines(combo: Combo, active: boolean): string[] {
   const inner = CARD_W - 2
   const head = `─ ${combo.name.slice(0, NAME_MAX)} `
   const tail = active ? ' ■ ─' : ''
@@ -136,7 +179,7 @@ function cardLines(combo, active) {
   return [top, `│${text}│`, `│${background}│`, `└${'─'.repeat(inner)}┘`]
 }
 
-function newCardLines() {
+function newCardLines(): string[] {
   const inner = CARD_W - 2
   return [
     `┌${'─'.repeat(inner)}┐`,
@@ -146,18 +189,18 @@ function newCardLines() {
   ]
 }
 
-function comboStyle(combo, inverted) {
+function comboStyle(combo: Colors, inverted: boolean): string {
   return inverted
     ? `color:${combo.background};background:${combo.text}`
     : `color:${combo.text};background:${combo.background}`
 }
 
 // ---------- render ----------
-function render(ps, ctx, view) {
+function render(ps: ColorState, ctx: AppContext, view: PanelView): PanelResult {
   return ps.mode === 'edit' ? renderEdit(ps, ctx, view) : renderList(ps, ctx, view)
 }
 
-function renderList(ps, ctx, view) {
+function renderList(ps: ColorState, ctx: AppContext, view: PanelView): PanelResult {
   const combos = allCombos(ps)
   const count = combos.length + 1 // последняя карточка - "+ New combination"
   const cols = Math.max(1, Math.min(3, Math.floor((view.maxWidth + GAP) / (CARD_W + GAP))))
@@ -165,18 +208,21 @@ function renderList(ps, ctx, view) {
   ps.index = Math.min(ps.index, count - 1)
 
   const hot = view.hover && view.hover.kind === 'card' ? view.hover.item : view.kbd ? ps.index : -1
-  const sections = [
-    { title: 'Default', indices: PRESETS.map((preset, i) => i) },
+  const sections: { title: string; indices: number[] }[] = [
+    { title: 'Default', indices: PRESETS.map((preset, index) => index) },
     {
       title: 'Custom',
-      indices: Array.from({ length: count - PRESETS.length }, (item, i) => PRESETS.length + i),
+      indices: Array.from(
+        { length: count - PRESETS.length },
+        (item, index) => PRESETS.length + index,
+      ),
     },
   ]
 
-  const lines = []
-  const marks = []
-  const hits = []
-  const spans = new Map() // индекс карточки -> строки, которые она занимает
+  const lines: string[] = []
+  const marks: Mark[] = []
+  const hits: Hit<HitAction>[] = []
+  const spans = new Map<number, { top: number; bottom: number; first: boolean }>() // индекс карточки -> строки
   ps.grid = []
 
   sections.forEach((section, sectionIndex) => {
@@ -188,24 +234,28 @@ function renderList(ps, ctx, view) {
     for (let start = 0; start < section.indices.length; start += cols) {
       const cards = section.indices.slice(start, start + cols)
       ps.grid.push(cards)
-      const cardRows = cards.map((i) =>
-        i < combos.length ? cardLines(combos[i], isActive(combos[i], ctx)) : newCardLines(),
-      )
+      const cardRows: string[][] = cards.map((index) => {
+        const combo = combos[index]
+        return combo ? cardLines(combo, isActive(combo, ctx)) : newCardLines()
+      })
       const top = lines.length
       for (let line = 0; line < CARD_H; line += 1) {
         const y = lines.length
-        lines.push(cardRows.map((rows) => rows[line]).join(' '.repeat(GAP)))
-        cards.forEach((i, slot) => {
+        lines.push(cardRows.map((rows) => rows[line] ?? '').join(' '.repeat(GAP)))
+        cards.forEach((index, slot) => {
           const x = slot * (CARD_W + GAP)
-          if (i < combos.length) {
-            marks.push({ row: y, from: x, to: x + CARD_W, style: comboStyle(combos[i], i === hot) })
-          } else if (i === hot) {
+          const combo = combos[index]
+          if (combo) {
+            marks.push({ row: y, from: x, to: x + CARD_W, style: comboStyle(combo, index === hot) })
+          } else if (index === hot) {
             marks.push({ row: y, from: x, to: x + CARD_W, cls: 'hl' })
           }
-          hits.push({ row: y, from: x, to: x + CARD_W, action: { kind: 'card', item: i } })
+          hits.push({ row: y, from: x, to: x + CARD_W, action: { kind: 'card', item: index } })
         })
       }
-      cards.forEach((i) => spans.set(i, { top, bottom: top + CARD_H - 1, first: start === 0 }))
+      cards.forEach((index) => {
+        spans.set(index, { top, bottom: top + CARD_H - 1, first: start === 0 })
+      })
       if (start + cols < section.indices.length) {
         lines.push('')
       }
@@ -227,12 +277,14 @@ function renderList(ps, ctx, view) {
   }
   ps.scroll = Math.min(Math.max(0, ps.scroll), maxScroll)
 
-  const inWindow = (item) => item.row >= ps.scroll && item.row < ps.scroll + visible
-  const shift = (item) => ({ ...item, row: item.row - ps.scroll })
+  const inWindow = (item: { row: number }): boolean =>
+    item.row >= ps.scroll && item.row < ps.scroll + visible
   const grid = {
     lines: lines.slice(ps.scroll, ps.scroll + visible),
-    marks: marks.filter(inWindow).map(shift),
-    hits: hits.filter(inWindow).map(shift),
+    marks: marks.filter(inWindow).map((mark): Mark => ({ ...mark, row: mark.row - ps.scroll })),
+    hits: hits
+      .filter(inWindow)
+      .map((hit): Hit<HitAction> => ({ ...hit, row: hit.row - ps.scroll })),
   }
 
   const buttons = buttonRow(
@@ -243,13 +295,13 @@ function renderList(ps, ctx, view) {
     ],
     view,
   )
-  const hintRow = ['ARROWS - Select', 'LMB/ENTER - Apply']
+  const hintRow: string[] = ['ARROWS - Select', 'LMB/ENTER - Apply']
   if (maxScroll > 0) {
     hintRow.push('WHEEL - Scroll')
   }
   hintRow.push('ESC - Back')
 
-  const result = composeView([
+  const result: PanelResult = composeView<HitAction>([
     grid,
     { lines: [''] },
     buttons,
@@ -260,17 +312,18 @@ function renderList(ps, ctx, view) {
   return result
 }
 
-function renderEdit(ps, ctx, view) {
+function renderEdit(ps: ColorState, ctx: AppContext, view: PanelView): PanelResult {
   const edit = ps.edit
+  if (!edit) return renderList(ps, ctx, view)
   const values = [edit.name, hexField(edit.text), hexField(edit.bg)]
   const labelWidth = 12
   const rowWidth = labelWidth + 22
-  const lines = []
-  const marks = []
-  const hits = []
+  const lines: string[] = []
+  const marks: Mark[] = []
+  const hits: Hit<HitAction>[] = []
 
   FIELD_LABELS.forEach((label, index) => {
-    const value = values[index]
+    const value = values[index] ?? ''
     const limit = index === 0 ? NAME_MAX : 7
     const cursor =
       index === edit.field && (index === 0 ? value.length < limit : edit.cursorOpen(index))
@@ -287,7 +340,7 @@ function renderEdit(ps, ctx, view) {
   const preview = previewCombo(edit, ctx)
   const card = {
     lines: cardLines({ ...preview, name: edit.name.trim() || 'Preview' }, false),
-    marks: [0, 1, 2, 3].map((row) => ({
+    marks: [0, 1, 2, 3].map((row): Mark => ({
       row,
       from: 0,
       to: CARD_W,
@@ -303,7 +356,7 @@ function renderEdit(ps, ctx, view) {
     view,
   )
 
-  const result = composeView([
+  const result: PanelResult = composeView<HitAction>([
     { lines: [edit.id === null ? 'New combination' : 'Edit combination'] },
     { lines: [''] },
     { lines, marks, hits },
@@ -320,14 +373,19 @@ function renderEdit(ps, ctx, view) {
   return result
 }
 
-function buttonRow(items, view) {
+type ButtonItem = readonly [id: string, label: string]
+
+function buttonRow(
+  items: readonly ButtonItem[],
+  view: PanelView,
+): { lines: string[]; marks: Mark[]; hits: Hit<HitAction>[] } {
   let line = ''
-  const marks = []
-  const hits = []
+  const marks: Mark[] = []
+  const hits: Hit<HitAction>[] = []
   items.forEach(([id, label]) => {
     const from = line.length
     line += label
-    hits.push({ row: 0, from, to: line.length, action: { kind: 'button', id } })
+    hits.push({ row: 0, from, to: line.length, action: { kind: 'button', id, item: -1 } })
     if (view.hover && view.hover.kind === 'button' && view.hover.id === id) {
       marks.push({ row: 0, from, to: line.length, cls: 'hl' })
     }
@@ -336,21 +394,21 @@ function buttonRow(items, view) {
   return { lines: [line.trimEnd()], marks, hits }
 }
 
-function hexField(digits) {
+function hexField(digits: string): string {
   return `#${digits.toUpperCase()}`
 }
 
 // Цвета для карточки предпросмотра: некорректное поле берёт текущий цвет консоли.
-function previewCombo(edit, ctx) {
+function previewCombo(edit: EditState, ctx: AppContext): Colors {
   const colors = ctx.getConsoleColors()
   return {
-    text: parseHex(edit.text) || normalizeHex(colors.text),
-    background: parseHex(edit.bg) || normalizeHex(colors.background),
+    text: parseHex(edit.text) ?? normalizeHex(colors.text),
+    background: parseHex(edit.bg) ?? normalizeHex(colors.background),
   }
 }
 
 // ---------- keyboard ----------
-function onKeyDown(ps, ctx, event, api) {
+function onKeyDown(ps: ColorState, ctx: AppContext, event: KeyboardEvent, api: PanelApi): void {
   if (ps.mode === 'edit') {
     handleEditKey(ps, ctx, event)
     return
@@ -389,7 +447,7 @@ function onKeyDown(ps, ctx, event, api) {
 }
 
 // Влево/вправо - соседняя карточка по порядку, вверх/вниз - ряд выше или ниже в той же колонке.
-function moveSelection(ps, key, count) {
+function moveSelection(ps: ColorState, key: string, count: number): number {
   if (key === 'ArrowLeft' || key === 'ArrowRight') {
     return Math.min(count - 1, Math.max(0, ps.index + (key === 'ArrowRight' ? 1 : -1)))
   }
@@ -399,13 +457,17 @@ function moveSelection(ps, key, count) {
     return ps.index
   }
 
-  const col = ps.grid[row].indexOf(ps.index)
+  const rowCards = ps.grid[row]
+  if (!rowCards) return ps.index
+  const col = rowCards.indexOf(ps.index)
   const target = ps.grid[row + (key === 'ArrowDown' ? 1 : -1)]
-  return target ? target[Math.min(col, target.length - 1)] : ps.index
+  const candidate = target?.[Math.min(col, target.length - 1)]
+  return candidate ?? ps.index
 }
 
-function handleEditKey(ps, ctx, event) {
+function handleEditKey(ps: ColorState, ctx: AppContext, event: KeyboardEvent): void {
   const edit = ps.edit
+  if (!edit) return
   if (event.ctrlKey || event.metaKey || event.altKey) {
     return
   }
@@ -442,7 +504,7 @@ function handleEditKey(ps, ctx, event) {
     if (edit.field === 0) {
       edit.name = edit.name.slice(0, -1)
     } else {
-      const key = edit.field === 1 ? 'text' : 'bg'
+      const key: EditableField = edit.field === 1 ? 'text' : 'bg'
       edit[key] = edit[key].slice(0, -1)
     }
     return
@@ -468,54 +530,61 @@ function handleEditKey(ps, ctx, event) {
   if (hexChar) {
     event.preventDefault()
     edit.error = ''
-    const key = edit.field === 1 ? 'text' : 'bg'
+    const key: EditableField = edit.field === 1 ? 'text' : 'bg'
     if (edit[key].length < 6) {
       edit[key] += hexChar
     }
   }
 }
 
+type EditableField = 'text' | 'bg'
+
 // ASCII-символ из события; в русской раскладке буква берётся по event.code.
-function getNameChar(event) {
+function getNameChar(event: KeyboardEvent): string | null {
   if (event.key.length !== 1) {
     return null
   }
 
-  const code = event.key.codePointAt(0)
+  const code = event.key.codePointAt(0) ?? 0
   if (code >= 32 && code <= 126) {
     return event.key
   }
 
   const byCode = /^Key([A-Z])$/.exec(event.code || '')
-  if (byCode) {
-    return event.shiftKey ? byCode[1] : byCode[1].toLowerCase()
+  const letter = byCode?.[1]
+  if (letter) {
+    return event.shiftKey ? letter : letter.toLowerCase()
   }
 
   return null
 }
 
-function getHexChar(event) {
+function getHexChar(event: KeyboardEvent): string | null {
   if (/^[0-9]$/.test(event.key)) {
     return event.key
   }
 
   const byCode = /^Key([A-F])$/.exec(event.code || '')
-  if (byCode) {
-    return byCode[1].toLowerCase()
+  const letter = byCode?.[1]
+  if (letter) {
+    return letter.toLowerCase()
   }
 
   return /^[a-fA-F]$/.test(event.key) ? event.key.toLowerCase() : null
 }
 
 // ---------- mouse ----------
-function activate(ps, ctx, action) {
+function activate(ps: ColorState, ctx: AppContext, action: HitAction): void {
   if (ps.mode === 'edit') {
+    const edit = ps.edit
+    if (!edit) return
     if (action.kind === 'field') {
-      ps.edit.field = action.item
+      edit.field = action.item
     } else if (action.kind === 'button') {
-      if (action.id === 'swipe') {
-        swipeColors(ps.edit)
-      } else if (action.id === 'save') {
+      const id = typeof action.id === 'string' ? action.id : ''
+      if (id === 'swipe') {
+        swipeColors(edit)
+      } else if (id === 'save') {
         save(ps, ctx)
       } else {
         cancelEdit(ps)
@@ -528,9 +597,10 @@ function activate(ps, ctx, action) {
   if (action.kind === 'card') {
     activateCard(ps, ctx, action.item)
   } else if (action.kind === 'button') {
-    if (action.id === 'new') {
+    const id = typeof action.id === 'string' ? action.id : ''
+    if (id === 'new') {
       startNew(ps, ctx)
-    } else if (action.id === 'edit') {
+    } else if (id === 'edit') {
       startEdit(ps, ctx)
     } else {
       removeSelected(ps)
@@ -538,7 +608,7 @@ function activate(ps, ctx, action) {
   }
 }
 
-function onWheel(ps, ctx, dir) {
+function onWheel(ps: ColorState, _ctx: AppContext, dir: number): void {
   if (ps.mode === 'list') {
     ps.follow = false
     ps.scroll += dir * WHEEL_STEP
@@ -546,20 +616,21 @@ function onWheel(ps, ctx, dir) {
 }
 
 // ---------- actions ----------
-function activateCard(ps, ctx, index) {
+function activateCard(ps: ColorState, ctx: AppContext, index: number): void {
   const combos = allCombos(ps)
   ps.index = index
   ps.follow = true
-  if (index >= combos.length) {
+  const combo = combos[index]
+  if (!combo) {
     startNew(ps, ctx)
     return
   }
 
-  applyCombo(ctx, combos[index])
-  ps.message = `Applied: ${combos[index].name}`
+  applyCombo(ctx, combo)
+  ps.message = `Applied: ${combo.name}`
 }
 
-function openEditor(ps, source, id, name) {
+function openEditor(ps: ColorState, source: Colors, id: number | null, name: string): void {
   ps.mode = 'edit'
   ps.edit = {
     id,
@@ -569,28 +640,30 @@ function openEditor(ps, source, id, name) {
     field: 0,
     fresh: id === null,
     error: '',
-    cursorOpen(index) {
+    cursorOpen(index: number): boolean {
       return (index === 1 ? this.text : this.bg).length < 6
     },
   }
 }
 
 // Новое сочетание начинается с цветов выбранной карточки.
-function startNew(ps, ctx) {
+function startNew(ps: ColorState, ctx: AppContext): void {
   const combos = allCombos(ps)
   if (ps.custom.length >= MAX_CUSTOM) {
     ps.message = 'Too many combinations'
     return
   }
 
-  const source = combos[ps.index] || {
-    text: normalizeHex(ctx.getConsoleColors().text),
-    background: normalizeHex(ctx.getConsoleColors().background),
+  const combo = combos[ps.index]
+  const colors = ctx.getConsoleColors()
+  const source: Colors = combo ?? {
+    text: normalizeHex(colors.text),
+    background: normalizeHex(colors.background),
   }
-  openEditor(ps, source, null, `Custom ${ps.custom.length + 1}`)
+  openEditor(ps, source, null, `Custom ${String(ps.custom.length + 1)}`)
 }
 
-function startEdit(ps, ctx) {
+function startEdit(ps: ColorState, ctx: AppContext): void {
   const combos = allCombos(ps)
   const combo = combos[ps.index]
   if (!combo) {
@@ -611,7 +684,7 @@ function startEdit(ps, ctx) {
   openEditor(ps, combo, ps.index - PRESETS.length, combo.name)
 }
 
-function removeSelected(ps) {
+function removeSelected(ps: ColorState): void {
   const combos = allCombos(ps)
   if (ps.index >= combos.length) {
     return
@@ -623,25 +696,27 @@ function removeSelected(ps) {
   }
 
   const [removed] = ps.custom.splice(ps.index - PRESETS.length, 1)
+  if (!removed) return
   saveCustom(ps)
   ps.index = Math.min(ps.index, allCombos(ps).length)
   ps.message = `Deleted: ${removed.name}`
 }
 
 // Swipe: цвет текста и цвет фона меняются местами.
-function swipeColors(edit) {
+function swipeColors(edit: EditState): void {
   ;[edit.text, edit.bg] = [edit.bg, edit.text]
   edit.error = ''
 }
 
-function cancelEdit(ps) {
+function cancelEdit(ps: ColorState): void {
   ps.mode = 'list'
   ps.edit = null
   ps.message = ''
 }
 
-function save(ps, ctx) {
+function save(ps: ColorState, ctx: AppContext): void {
   const edit = ps.edit
+  if (!edit) return
   const text = parseHex(edit.text)
   const background = parseHex(edit.bg)
   if (!text || !background) {
@@ -654,13 +729,22 @@ function save(ps, ctx) {
     return
   }
 
-  const combo = { name: edit.name.trim() || `Custom ${ps.custom.length + 1}`, text, background }
+  const combo: Combo = {
+    name: edit.name.trim() || `Custom ${String(ps.custom.length + 1)}`,
+    text,
+    background,
+  }
   if (edit.id === null) {
     ps.custom.push(combo)
     ps.index = PRESETS.length + ps.custom.length - 1
   } else {
-    ps.custom[edit.id] = combo
-    ps.index = PRESETS.length + edit.id
+    const id = edit.id
+    if (id >= 0 && id < ps.custom.length) {
+      ps.custom[id] = combo
+    } else {
+      ps.custom.push(combo)
+    }
+    ps.index = PRESETS.length + id
   }
 
   saveCustom(ps)
@@ -672,43 +756,43 @@ function save(ps, ctx) {
 }
 
 // ---------- color helpers ----------
-function parseHex(digits) {
+function parseHex(digits: string): string | null {
   if (/^[0-9a-f]{6}$/.test(digits)) {
     return `#${digits}`
   }
 
   if (/^[0-9a-f]{3}$/.test(digits)) {
-    return `#${digits[0]}${digits[0]}${digits[1]}${digits[1]}${digits[2]}${digits[2]}`
+    const [red = '', green = '', blue = ''] = Array.from(digits)
+    return `#${red}${red}${green}${green}${blue}${blue}`
   }
 
   return null
 }
 
-function isHex(value) {
+function isHex(value: string): boolean {
   return /^#[0-9a-f]{6}$/.test(value)
 }
 
-function normalizeHex(value) {
-  const hex = String(value || '')
-    .trim()
-    .toLowerCase()
+function normalizeHex(value: unknown): string {
+  const hex = (typeof value === 'string' ? value : '').trim().toLowerCase()
   if (/^#[0-9a-f]{3}$/.test(hex)) {
-    return `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}`
+    const [, red = '', green = '', blue = ''] = Array.from(hex)
+    return `#${red}${red}${green}${green}${blue}${blue}`
   }
   return hex
 }
 
 // Защита от нечитаемой консоли: текст и фон не должны сливаться.
-function contrastRatio(hexA, hexB) {
+function contrastRatio(hexA: string, hexB: string): number {
   const a = relativeLuminance(hexA)
   const b = relativeLuminance(hexB)
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
-function relativeLuminance(hex) {
-  const channels = [1, 3, 5].map((offset) => {
+function relativeLuminance(hex: string): number {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((offset) => {
     const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
     return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   })
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 }

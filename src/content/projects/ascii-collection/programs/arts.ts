@@ -1,7 +1,6 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/restrict-template-expressions, @typescript-eslint/no-unnecessary-condition, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
+import type { AsciiArt } from '../ascii-arts'
 import { centerText, textToHtml } from '../core'
+import type { AppContext, Program, ProgramOutput } from '../types'
 
 // Полноэкранный просмотр одного арта. Открывается кликом по арту на вкладке ARTS.
 // Сам арт рисуется крупно (32px, если помещается), а название, номер и подсказка
@@ -17,7 +16,12 @@ const ROW_PX = 16
 // Единственное место с крупным шрифтом: сам арт рисуется вдвое крупнее (32px вместо 16px).
 const ART_SCALE = 2
 
-export function createArtViewProgram() {
+interface ArtViewState {
+  arts: readonly AsciiArt[]
+  index: number
+}
+
+export function createArtViewProgram(): Program<ArtViewState> {
   return {
     id: 'artview',
     // Просмотр арта занимает весь экран, без панели вкладок.
@@ -30,26 +34,27 @@ export function createArtViewProgram() {
   }
 }
 
-function createState() {
+function createState(): ArtViewState {
   return { arts: [], index: 0 }
 }
 
-function enter(programState, ctx, args = []) {
+function enter(programState: ArtViewState, ctx: AppContext, args: readonly unknown[] = []): void {
   const [arts, index] = args
-  if (!Array.isArray(arts) || !arts.length) {
+  if (!Array.isArray(arts) || arts.length === 0) {
     return
   }
 
-  programState.arts = arts
-  programState.index = Math.min(Math.max(0, index || 0), arts.length - 1)
+  programState.arts = arts as AsciiArt[]
+  const requestedIndex = typeof index === 'number' ? index : 0
+  programState.index = Math.min(Math.max(0, requestedIndex), arts.length - 1)
   ctx.setActiveProgram('artview')
 }
 
-function div(style, html) {
+function div(style: string, html: string): string {
   return `<div style="${style}">${html}</div>`
 }
 
-function render(programState, ctx) {
+function render(programState: ArtViewState, ctx: AppContext): ProgramOutput {
   const art = programState.arts[programState.index]
   if (!art) {
     return { format: 'text', content: '' }
@@ -69,26 +74,26 @@ function render(programState, ctx) {
 
   const body = art.lines.map(textToHtml).join('\n')
   const artStyle = big
-    ? `font-size:${ROW_PX * ART_SCALE}px;line-height:${ROW_PX * ART_SCALE}px;padding-left:${left / ART_SCALE}ch;height:${artRows * ROW_PX}px`
-    : `padding-left:${left}ch;height:${artRows * ROW_PX}px`
+    ? `font-size:${String(ROW_PX * ART_SCALE)}px;line-height:${String(ROW_PX * ART_SCALE)}px;padding-left:${String(left / ART_SCALE)}ch;height:${String(artRows * ROW_PX)}px`
+    : `padding-left:${String(left)}ch;height:${String(artRows * ROW_PX)}px`
 
   const footerTop = Math.max(0, rows - FOOTER_ROWS)
   const used = top + artRows
   const footer = [art.caption, '', HINT].map((text) =>
-    div(`height:${ROW_PX}px`, textToHtml(centerText(text, cols))),
+    div(`height:${String(ROW_PX)}px`, textToHtml(centerText(text, cols))),
   )
 
   const content = [
-    div(`height:${top * ROW_PX}px`, ''),
+    div(`height:${String(top * ROW_PX)}px`, ''),
     div(artStyle, body),
-    div(`height:${Math.max(0, footerTop - used) * ROW_PX}px`, ''),
+    div(`height:${String(Math.max(0, footerTop - used) * ROW_PX)}px`, ''),
     ...footer,
   ].join('')
 
   return { format: 'html', content }
 }
 
-function onKeyDown(programState, ctx, event) {
+function onKeyDown(programState: ArtViewState, ctx: AppContext, event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault()
     ctx.returnToMenu()
@@ -98,7 +103,7 @@ function onKeyDown(programState, ctx, event) {
   if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
     event.preventDefault()
     if (!event.repeat) {
-      step(programState, ctx, 1)
+      step(programState, 1)
     }
     return
   }
@@ -106,12 +111,12 @@ function onKeyDown(programState, ctx, event) {
   if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
     event.preventDefault()
     if (!event.repeat) {
-      step(programState, ctx, -1)
+      step(programState, -1)
     }
   }
 }
 
-function step(programState, ctx, direction) {
+function step(programState: ArtViewState, direction: number): void {
   const count = programState.arts.length
   programState.index = (programState.index + direction + count) % count
 }

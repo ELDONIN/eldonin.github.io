@@ -308,6 +308,7 @@ function describePieSlice(
 function runAnimationLoop(state, update) {
   function frame() {
     update()
+    // eslint-disable-next-line no-restricted-syntax -- legacy rAF-цикл часов: миграция на CanvasHost в ROADMAP
     state.frameId = window.requestAnimationFrame(frame)
   }
 

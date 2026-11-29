@@ -23,16 +23,17 @@ export default function Project() {
   const terminalRef = useRef<HTMLPreElement>(null)
 
   useEffect(() => {
-    const root = rootRef.current
-    const terminal = terminalRef.current
-    if (!root || !terminal) return
+    const rootEl = rootRef.current
+    const terminalEl = terminalRef.current
+    if (!rootEl || !terminalEl) return
 
     let destroy: (() => void) | undefined
     let cancelled = false
 
     async function boot(): Promise<void> {
       await loadFont()
-      if (!cancelled) destroy = mountAsciiCollection(root, terminal)
+      if (cancelled || !rootEl || !terminalEl) return
+      destroy = mountAsciiCollection(rootEl, terminalEl)
     }
 
     void boot()

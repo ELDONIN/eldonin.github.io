@@ -31,4 +31,42 @@ export default [
       },
     },
   },
+  {
+    // AGENTS.md: проекты не крутят собственные rAF/ResizeObserver/IntersectionObserver —
+    // для этого есть CanvasHost, useElementSize и useActive. Исключения — построчно, с причиной.
+    files: ['src/content/projects/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='requestAnimationFrame']",
+          message:
+            'В проектах используйте CanvasHost/хуки хоста, а не прямой requestAnimationFrame (AGENTS.md).',
+        },
+        {
+          selector: "CallExpression[callee.property.name='requestAnimationFrame']",
+          message:
+            'В проектах используйте CanvasHost/хуки хоста, а не прямой requestAnimationFrame (AGENTS.md).',
+        },
+        {
+          selector: "NewExpression[callee.name='ResizeObserver']",
+          message: 'В проектах используйте useElementSize, а не прямой ResizeObserver (AGENTS.md).',
+        },
+        {
+          selector: "NewExpression[callee.property.name='ResizeObserver']",
+          message: 'В проектах используйте useElementSize, а не прямой ResizeObserver (AGENTS.md).',
+        },
+        {
+          selector: "NewExpression[callee.name='IntersectionObserver']",
+          message:
+            'В проектах используйте useActive/InView, а не прямой IntersectionObserver (AGENTS.md).',
+        },
+        {
+          selector: "NewExpression[callee.property.name='IntersectionObserver']",
+          message:
+            'В проектах используйте useActive/InView, а не прямой IntersectionObserver (AGENTS.md).',
+        },
+      ],
+    },
+  },
 ]

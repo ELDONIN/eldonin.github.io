@@ -8,7 +8,7 @@
 - Единственная команда проверки — `pnpm check` (format:check + lint + typecheck + build + test). Перед завершением любой правки запускай её и добивайся нуля ошибок. Отдельных скриптов-проверок не создавай.
 - Не меняй `slug` существующих проектов/статей/виджетов после публикации — ломаются URL и ссылки.
 - Медиа статей — только в `public/media_articles/`, имена `^[a-z0-9][a-z0-9._-]*$`. Поддерживаемые расширения: png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf; прочее — ошибка сборки.
-- Legacy-порты на vanilla JS (`src/content/projects/ascii-collection/**`, `src/content/projects/imposing-clocks/clock.ts`) допускают `// @ts-nocheck` и точечный список `@typescript-eslint/no-unsafe-*` с причиной. Blanket `/* eslint-disable */` запрещён; полная типизация — в `docs/ROADMAP.md`.
+- Legacy-порты на vanilla JS (`src/content/projects/ascii-collection/programs/gameoflife.ts`, `src/content/projects/ascii-collection/programs/render3d.ts`, `src/content/projects/imposing-clocks/clock.ts`) допускают `// @ts-nocheck` и точечный список `@typescript-eslint/no-unsafe-*` с причиной. Остальная оболочка ASCII (`types.ts`, `core.ts`, `settings.ts`, `launcher.ts`, `main.ts`, `programs/arts.ts`, `programs/color.ts`, `programs/reset.ts`, `programs/snake.ts`) типизирована. Blanket `/* eslint-disable */` запрещён; полная типизация — в `docs/ROADMAP.md`.
 
 ## Архитектура (слои импортов)
 

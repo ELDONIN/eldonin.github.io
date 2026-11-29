@@ -1,22 +1,36 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unnecessary-condition, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
-// Настройки: Color change и Reset data. Показываются только во вкладке SETTINGS главной
-// страницы (renderInline): подсветка пункта под мышью или выбранного стрелками, выбор мышью.
-//
-// Панель (panels/*.js): createState, enter, render(ps, ctx, view) -> { lines, marks, hits, hint },
-// onKeyDown(ps, ctx, event, { back, kbd }), activate(ps, ctx, action, { back }), wantsText(ps).
-// hits - зоны мыши { row, from, to, action }; marks - подсветка { row, from, to, cls?, style? }.
-
 import { buildHintText, buildTable, composeView, stepIndex } from './core'
 import { createColorPanel } from './programs/color'
 import { createResetPanel } from './programs/reset'
+import type {
+  AnyPanel,
+  AppContext,
+  Hit,
+  HitAction,
+  Mark,
+  PanelApi,
+  PanelResult,
+  SettingsApi,
+  TerminalCell,
+} from './types'
+
+// Настройки: Color change и Reset data. Показываются только во вкладке SETTINGS главной
+// страницы (renderInline): подсветка пункта под мышью или выбранного стрелками, выбор мышью.
 
 const SECTION_WIDTH = 22
 
-export function createSettings() {
-  const panels = [createColorPanel(), createResetPanel()]
-  const state = {
+interface SettingsState {
+  view: number | null
+  index: number
+  kbd: boolean
+  hover: HitAction | null
+  origin: { row: number; col: number }
+  hits: Hit<HitAction>[]
+  panelStates: object[]
+}
+
+export function createSettings(): SettingsApi {
+  const panels: AnyPanel[] = [createColorPanel(), createResetPanel()]
+  const state: SettingsState = {
     view: null, // null - список разделов, иначе индекс панели
     index: 0,
     kbd: false, // выбор стрелками виден, пока мышь не сдвинули
@@ -26,84 +40,94 @@ export function createSettings() {
     panelStates: panels.map((panel) => panel.createState()),
   }
 
-  function resetView() {
+  function resetView(): void {
     state.view = null
     state.hover = null
     state.kbd = false
   }
 
   // Вернуться к списку разделов (при смене вкладки).
-  function close() {
+  function close(): void {
     resetView()
   }
 
-  function enterPanel(index, ctx) {
+  function enterPanel(index: number, ctx: AppContext): void {
+    const panel = panels[index]
+    const panelState = state.panelStates[index]
+    if (!panel || panelState === undefined) return
     state.index = index
     state.view = index
     state.hover = null
-    panels[index].enter(state.panelStates[index], ctx)
+    panel.enter(panelState, ctx)
   }
 
-  function back() {
+  function back(): void {
     state.view = null
     state.hover = null
   }
 
-  function sectionsView() {
+  function sectionsView(): PanelResult {
     const labels = panels.map((panel) => panel.label)
     const table = buildTable(
       [SECTION_WIDTH],
       ['Section'],
       labels.map((label) => [label]),
     )
-    const to = table[0].length - 1
+    const to = (table[0]?.length ?? 0) - 1
     const hot =
       state.hover && state.hover.kind === 'open' ? state.hover.item : state.kbd ? state.index : -1
-    const marks = []
-    const hits = labels.map((label, i) => ({
-      row: 3 + i,
+    const marks: Mark[] = []
+    const hits: Hit<HitAction>[] = labels.map((label, index) => ({
+      row: 3 + index,
       from: 1,
       to,
-      action: { kind: 'open', item: i },
+      action: { kind: 'open', item: index },
     }))
     if (hot >= 0) {
       marks.push({ row: 3 + hot, from: 1, to, cls: 'hl' })
     }
 
-    const result = composeView([{ lines: table, marks, hits }])
+    const result: PanelResult = composeView<HitAction>([{ lines: table, marks, hits }])
     result.hint = buildHintText([['UP/DOWN - Select', 'LMB/ENTER - Open']])
     return result
   }
 
-  function buildContent(ctx, layout) {
-    const content =
-      state.view === null
-        ? sectionsView()
-        : panels[state.view].render(state.panelStates[state.view], ctx, {
-            hover: state.hover,
-            kbd: state.kbd,
-            maxRows: layout.maxRows,
-            maxWidth: layout.maxWidth,
-          })
+  function buildContent(
+    ctx: AppContext,
+    layout: { maxRows: number; maxWidth: number },
+  ): PanelResult {
+    if (state.view === null) return sectionsView()
+    const panel = panels[state.view]
+    const panelState = state.panelStates[state.view]
+    if (!panel || panelState === undefined) return sectionsView()
+    const content = panel.render(panelState, ctx, {
+      hover: state.hover,
+      kbd: state.kbd,
+      maxRows: layout.maxRows,
+      maxWidth: layout.maxWidth,
+    })
     state.hits = content.hits
     return content
   }
 
   // Встроенный вид: { lines, marks, width, hint }; положение на экране сообщает setOrigin.
-  function renderInline(ctx, layout) {
+  function renderInline(
+    ctx: AppContext,
+    layout: { maxRows: number; maxWidth: number },
+  ): PanelResult {
     return buildContent(ctx, layout)
   }
 
-  function setOrigin(row, col) {
+  function setOrigin(row: number, col: number): void {
     state.origin = { row, col }
   }
 
-  function hitAt(cell) {
+  function hitAt(cell: TerminalCell): Hit<HitAction> | null {
     const row = cell.row - state.origin.row
     const col = cell.col - state.origin.col
-    for (let i = state.hits.length - 1; i >= 0; i -= 1) {
-      const hit = state.hits[i]
-      if (hit.row === row && col >= hit.from && col < hit.to) {
+    for (let index = state.hits.length - 1; index >= 0; index -= 1) {
+      const hit = state.hits[index]
+      if (hit && hit.row === row && col >= hit.from && col < hit.to) {
         return hit
       }
     }
@@ -111,7 +135,7 @@ export function createSettings() {
   }
 
   // Мышь: cell - клетка экрана или null (мышь вне настроек). Возвращает true над пунктом.
-  function pointerMove(ctx, cell) {
+  function pointerMove(_ctx: AppContext, cell: TerminalCell | null): boolean {
     if (!cell) {
       state.hover = null
       return false
@@ -123,7 +147,8 @@ export function createSettings() {
     return Boolean(hit)
   }
 
-  function pointerDown(ctx, cell) {
+  function pointerDown(ctx: AppContext, cell: TerminalCell | null): boolean {
+    if (!cell) return false
     const hit = hitAt(cell)
     if (!hit) {
       return false
@@ -136,23 +161,32 @@ export function createSettings() {
         enterPanel(hit.action.item, ctx)
       }
     } else {
-      panels[state.view].activate(state.panelStates[state.view], ctx, hit.action, api)
+      const panel = panels[state.view]
+      const panelState = state.panelStates[state.view]
+      if (panel && panelState !== undefined) {
+        panel.activate(panelState, ctx, hit.action, { back, kbd: state.kbd })
+      }
     }
     return true
   }
 
-  function onWheel(ctx, dir) {
-    if (state.view !== null && panels[state.view].onWheel) {
-      panels[state.view].onWheel(state.panelStates[state.view], ctx, dir)
-    }
+  function onWheel(ctx: AppContext, dir: number): void {
+    if (state.view === null) return
+    const panel = panels[state.view]
+    const panelState = state.panelStates[state.view]
+    if (panel?.onWheel && panelState !== undefined) panel.onWheel(panelState, ctx, dir)
   }
 
   // true, пока в панели вводится текст: клавиша S тогда не должна открывать настройки.
-  function wantsText() {
-    return state.view !== null && panels[state.view].wantsText(state.panelStates[state.view])
+  function wantsText(): boolean {
+    if (state.view === null) return false
+    const panel = panels[state.view]
+    const panelState = state.panelStates[state.view]
+    if (!panel || panelState === undefined) return false
+    return panel.wantsText(panelState)
   }
 
-  function onKeyDown(ctx, event) {
+  function onKeyDown(ctx: AppContext, event: KeyboardEvent): void {
     const wasKbd = state.kbd
     if (event.key.startsWith('Arrow') || event.key === 'Enter') {
       state.kbd = true
@@ -160,10 +194,11 @@ export function createSettings() {
     }
 
     if (state.view !== null) {
-      panels[state.view].onKeyDown(state.panelStates[state.view], ctx, event, {
-        back,
-        kbd: wasKbd,
-      })
+      const panel = panels[state.view]
+      const panelState = state.panelStates[state.view]
+      if (!panel || panelState === undefined) return
+      const api: PanelApi = { back, kbd: wasKbd }
+      panel.onKeyDown(panelState, ctx, event, api)
       return
     }
 
@@ -184,7 +219,7 @@ export function createSettings() {
   return {
     close,
     // true, если текущий вид рисуется крупно (список разделов, Reset); карточки цветов - обычным шрифтом.
-    isBig: () => state.view === null || panels[state.view].big,
+    isBig: () => state.view === null || (panels[state.view]?.big ?? false),
     renderInline,
     setOrigin,
     pointerMove,

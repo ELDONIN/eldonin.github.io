@@ -1,10 +1,19 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
 import { buildHintText, buildTable, composeView, stepIndex } from '../core'
+import type {
+  AppContext,
+  Hit,
+  HitAction,
+  Mark,
+  Panel,
+  PanelApi,
+  PanelResult,
+  PanelView,
+} from '../types'
 
 // Панель настроек "Reset data". scope понимает ctx.resetData(scope).
-const SCOPES = [
+type ResetScope = 'all' | 'console' | 'schemes' | 'render3d' | 'gameoflife' | 'snake'
+
+const SCOPES: readonly { id: ResetScope; label: string }[] = [
   { id: 'all', label: 'All data' },
   { id: 'console', label: 'Current colors' },
   { id: 'schemes', label: 'My combinations' },
@@ -16,7 +25,14 @@ const TABLE_WIDTH = 22
 const YES = 0
 const NO = 1
 
-export function createResetPanel() {
+interface ResetState {
+  index: number
+  confirming: boolean
+  button: number
+  message: string
+}
+
+export function createResetPanel(): Panel<ResetState> {
   return {
     id: 'reset',
     label: 'Reset data',
@@ -30,17 +46,17 @@ export function createResetPanel() {
   }
 }
 
-function createState() {
+function createState(): ResetState {
   return { index: 0, confirming: false, button: NO, message: '' }
 }
 
-function enter(ps) {
+function enter(ps: ResetState): void {
   ps.confirming = false
   ps.message = ''
 }
 
-function render(ps, ctx, view) {
-  const message = { lines: [ps.message || ' '] }
+function render(ps: ResetState, ctx: AppContext, view: PanelView): PanelResult {
+  const message: { lines: string[] } = { lines: [ps.message || ' '] }
   if (ps.confirming) {
     return renderConfirm(ps, view, message)
   }
@@ -51,40 +67,50 @@ function render(ps, ctx, view) {
     SCOPES.map((scope) => [scope.label]),
   )
   const hot = view.hover && view.hover.kind === 'scope' ? view.hover.item : view.kbd ? ps.index : -1
-  const to = table[0].length - 1
-  const marks = []
-  const hits = SCOPES.map((scope, i) => ({
-    row: 3 + i,
+  const to = (table[0]?.length ?? 0) - 1
+  const marks: Mark[] = []
+  const hits: Hit<HitAction>[] = SCOPES.map((scope, index) => ({
+    row: 3 + index,
     from: 1,
     to,
-    action: { kind: 'scope', item: i },
+    action: { kind: 'scope', item: index },
   }))
   if (hot >= 0) {
     marks.push({ row: 3 + hot, from: 1, to, cls: 'hl' })
   }
 
-  const result = composeView([{ lines: table, marks, hits }, { lines: [''] }, message])
+  const result: PanelResult = composeView<HitAction>([
+    { lines: table, marks, hits },
+    { lines: [''] },
+    message,
+  ])
   result.hint = buildHintText([['UP/DOWN - Select', 'LMB/ENTER - Reset', 'ESC - Back']])
   return result
 }
 
-function renderConfirm(ps, view, message) {
+function renderConfirm(ps: ResetState, view: PanelView, message: { lines: string[] }): PanelResult {
   const labels = ['[ Yes ]', '[ No ]']
   const line = labels.join('   ')
-  const marks = []
-  const hits = []
+  const marks: Mark[] = []
+  const hits: Hit<HitAction>[] = []
   let from = 0
-  labels.forEach((label, i) => {
-    hits.push({ row: 0, from, to: from + label.length, action: { kind: 'confirm', item: i } })
+  labels.forEach((label, index) => {
+    hits.push({
+      row: 0,
+      from,
+      to: from + label.length,
+      action: { kind: 'confirm', item: index },
+    })
     const hot = view.hover && view.hover.kind === 'confirm' ? view.hover.item : ps.button
-    if (hot === i) {
+    if (hot === index) {
       marks.push({ row: 0, from, to: from + label.length, cls: 'hl' })
     }
     from += label.length + 3
   })
 
-  const result = composeView([
-    { lines: [`Reset "${SCOPES[ps.index].label}"?`] },
+  const scope = SCOPES[ps.index]
+  const result: PanelResult = composeView<HitAction>([
+    { lines: [`Reset "${scope?.label ?? ''}"?`] },
     { lines: [''] },
     { lines: [line], marks, hits },
     { lines: [''] },
@@ -94,7 +120,7 @@ function renderConfirm(ps, view, message) {
   return result
 }
 
-function onKeyDown(ps, ctx, event, api) {
+function onKeyDown(ps: ResetState, ctx: AppContext, event: KeyboardEvent, api: PanelApi): void {
   if (ps.confirming) {
     handleConfirmKey(ps, ctx, event)
     return
@@ -113,12 +139,12 @@ function onKeyDown(ps, ctx, event, api) {
   }
 }
 
-function ask(ps) {
+function ask(ps: ResetState): void {
   ps.confirming = true
   ps.button = NO
 }
 
-function activate(ps, ctx, action) {
+function activate(ps: ResetState, ctx: AppContext, action: HitAction): void {
   if (ps.confirming) {
     if (action.kind === 'confirm') {
       finish(ps, ctx, action.item === YES)
@@ -132,10 +158,11 @@ function activate(ps, ctx, action) {
   }
 }
 
-function finish(ps, ctx, yes) {
+function finish(ps: ResetState, ctx: AppContext, yes: boolean): void {
   ps.confirming = false
   if (yes) {
     const scope = SCOPES[ps.index]
+    if (!scope) return
     ctx.resetData(scope.id)
     ps.message = `Done: ${scope.label} reset`
   } else {
@@ -144,12 +171,12 @@ function finish(ps, ctx, yes) {
 }
 
 // Y/N по event.code работают и в русской раскладке.
-function handleConfirmKey(ps, ctx, event) {
+function handleConfirmKey(ps: ResetState, ctx: AppContext, event: KeyboardEvent): void {
   if (event.ctrlKey || event.metaKey || event.altKey) {
     return
   }
 
-  const key = String(event.key).toLowerCase()
+  const key = event.key.toLowerCase()
   if (event.code === 'KeyY' || key === 'y' || key === 'н') {
     event.preventDefault()
     finish(ps, ctx, true)

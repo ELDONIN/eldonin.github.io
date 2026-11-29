@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
+import type { ComposedView, Hit, Mark, StorageLike, TerminalMeasure, ViewBlock } from './types'
 
-// @ts-nocheck
 // Общие константы, работа с localStorage, текстовые утилиты и псевдографика окон.
 
 // ---------- constants ----------
@@ -50,42 +49,61 @@ export const DEFAULT_CONSOLE_COLORS = {
 }
 
 // ---------- storage ----------
-export function readStorageJson(key) {
+function getStorage(): StorageLike | null {
+  return typeof window === 'undefined' ? null : window.localStorage
+}
+
+// eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- generic нужен вызывающему коду для типизации JSON из localStorage
+export function readStorageJson<T = unknown>(
+  key: string,
+  storage: StorageLike | null = getStorage(),
+): T | null {
+  if (!storage) return null
   try {
-    const raw = window.localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : null
+    const raw = storage.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : null
   } catch {
     return null
   }
 }
 
-export function writeStorageJson(key, value) {
+export function writeStorageJson(
+  key: string,
+  value: unknown,
+  storage: StorageLike | null = getStorage(),
+): void {
+  if (!storage) return
   try {
-    window.localStorage.setItem(key, JSON.stringify(value))
+    storage.setItem(key, JSON.stringify(value))
   } catch {
     // Ignore storage failures and keep the app usable.
   }
 }
 
-export function removeStorageKey(key) {
+export function removeStorageKey(key: string, storage: StorageLike | null = getStorage()): void {
+  if (!storage) return
   try {
-    window.localStorage.removeItem(key)
+    storage.removeItem(key)
   } catch {
     // Ignore storage failures.
   }
 }
 
-export function clearStoragePrefix(prefix) {
+export function clearStoragePrefix(
+  prefix: string,
+  storage: StorageLike | null = getStorage(),
+): void {
+  if (!storage) return
   try {
-    const keys = []
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const key = window.localStorage.key(i)
+    const keys: string[] = []
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index)
       if (key && key.startsWith(prefix)) {
         keys.push(key)
       }
     }
     keys.forEach((key) => {
-      window.localStorage.removeItem(key)
+      storage.removeItem(key)
     })
   } catch {
     // Ignore storage failures.
@@ -94,15 +112,15 @@ export function clearStoragePrefix(prefix) {
 
 // ---------- text ----------
 // Длина в символах Unicode, а не в UTF-16 единицах.
-export function textLength(text) {
+export function textLength(text: string): number {
   return Array.from(text).length
 }
 
-export function insetTextLines(lines, topInset = 0, leftInset = 0) {
-  const insetLines = []
+export function insetTextLines(lines: readonly string[], topInset = 0, leftInset = 0): string[] {
+  const insetLines: string[] = []
   const leftPadding = ' '.repeat(Math.max(0, leftInset))
 
-  for (let i = 0; i < topInset; i += 1) {
+  for (let index = 0; index < topInset; index += 1) {
     insetLines.push('')
   }
 
@@ -113,34 +131,35 @@ export function insetTextLines(lines, topInset = 0, leftInset = 0) {
   return insetLines
 }
 
-export function escapeHtml(value) {
+export function escapeHtml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 // Клетка терминала (col, row) под указателем.
 // raw=true - абсолютная клетка экрана, иначе от левого края правой области при запущенной игре.
-export function getTerminalCell(ctx, clientX, clientY, raw = false) {
-  if (!ctx.measureSpan) {
-    return null
-  }
-
+export function getTerminalCell(
+  ctx: TerminalMeasure,
+  clientX: number,
+  clientY: number,
+  raw = false,
+): { col: number; row: number } | null {
   const rect = ctx.terminal.getBoundingClientRect()
+  if (!ctx.measureSpan) return null
   const style = getComputedStyle(ctx.terminal)
-  const paddingX = parseFloat(style.paddingLeft) || 0
-  const paddingY = parseFloat(style.paddingTop) || 0
+  const paddingX = Number.parseFloat(style.paddingLeft) || 0
+  const paddingY = Number.parseFloat(style.paddingTop) || 0
   const charRect = ctx.measureSpan.getBoundingClientRect()
   const charWidth = Math.max(1, charRect.width)
   const charHeight = Math.max(1, charRect.height)
   return {
     col:
-      Math.floor((clientX - rect.left - paddingX) / charWidth) -
-      (raw ? 0 : ctx.contentOffsetCols || 0),
+      Math.floor((clientX - rect.left - paddingX) / charWidth) - (raw ? 0 : ctx.contentOffsetCols),
     row: Math.floor((clientY - rect.top - paddingY) / charHeight),
   }
 }
 
 // Клавиша окна настроек: S, в том числе в русской раскладке.
-export function isSettingsKey(event) {
+export function isSettingsKey(event: KeyboardEvent): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey) {
     return false
   }
@@ -190,7 +209,7 @@ export const SLIDER_EMPTY = '░'
 // Верх/шапка/разделитель таблицы menuTable перед первым пунктом.
 export const MENU_TABLE_ITEMS_OFFSET = 3
 
-export function centerPad(text, width) {
+export function centerPad(text: string, width: number): string {
   if (text.length >= width) {
     return text
   }
@@ -198,19 +217,19 @@ export function centerPad(text, width) {
   return `${' '.repeat(left)}${text}${' '.repeat(width - text.length - left)}`
 }
 
-export function centerText(text, width) {
+export function centerText(text: string, width: number): string {
   if (text.length >= width) {
     return text
   }
   return `${' '.repeat(Math.floor((width - text.length) / 2))}${text}`
 }
 
-export function centerLines(lines, width) {
+export function centerLines(lines: readonly string[], width: number): string[] {
   return lines.map((line) => centerText(line, width))
 }
 
 // Двойная рамка с заголовком по центру. Полная ширина = innerWidth + 2.
-export function titleBox(title, innerWidth = 36) {
+export function titleBox(title: string, innerWidth = 36): string[] {
   const b = BOX_DOUBLE
   return [
     `${b.tl}${b.h.repeat(innerWidth)}${b.tr}`,
@@ -219,20 +238,26 @@ export function titleBox(title, innerWidth = 36) {
   ]
 }
 
+type TableCell = string | number | null | undefined
+
 // Одинарная таблица. widths - ширины колонок без отступов.
-export function buildTable(widths, header, rows) {
+export function buildTable(
+  widths: readonly number[],
+  header: readonly TableCell[] | null,
+  rows: readonly (readonly TableCell[])[],
+): string[] {
   const b = BOX_SINGLE
-  const rule = (left, middle, right) =>
+  const rule = (left: string, middle: string, right: string): string =>
     left + widths.map((width) => b.h.repeat(width + 2)).join(middle) + right
-  const row = (cells) =>
+  const row = (cells: readonly TableCell[]): string =>
     b.v +
     cells
-      .map(
-        (cell, index) =>
-          ` ${String(cell ?? '')
-            .padEnd(widths[index])
-            .slice(0, widths[index])} `,
-      )
+      .map((cell, index) => {
+        const width = widths[index] ?? 0
+        return ` ${String(cell ?? '')
+          .padEnd(width)
+          .slice(0, width)} `
+      })
       .join(b.v) +
     b.v
 
@@ -249,21 +274,24 @@ export function buildTable(widths, header, rows) {
 // Таблица подсказок с единичной границей. Ячейка "КЛАВИША - пояснение":
 // сначала клавиша, потом пояснение; клавиши в колонке выравниваются.
 // Ячейка без " - " выводится как есть (например, очки).
-export function buildHintTable(rows, options = {}) {
+export function buildHintTable(
+  rows: readonly (readonly string[])[],
+  options: { width?: number } = {},
+): string[] {
   const columnCount = rows.reduce((max, row) => Math.max(max, row.length), 0)
   const parsedRows = rows.map((row) => row.map(parseHintCell))
-  const keyWidths = new Array(columnCount).fill(0)
+  const keyWidths = new Array<number>(columnCount).fill(0)
 
   parsedRows.forEach((row) => {
     row.forEach((cell, index) => {
       if (cell.desc !== null) {
-        keyWidths[index] = Math.max(keyWidths[index], cell.key.length)
+        keyWidths[index] = Math.max(keyWidths[index] ?? 0, cell.key.length)
       }
     })
   })
 
-  const cellRows = parsedRows.map((row) => {
-    const cells = []
+  const cellRows: string[][] = parsedRows.map((row) => {
+    const cells: string[] = []
     for (let index = 0; index < columnCount; index += 1) {
       const cell = row[index]
       if (!cell) {
@@ -271,36 +299,36 @@ export function buildHintTable(rows, options = {}) {
       } else if (cell.desc === null) {
         cells.push(cell.key)
       } else {
-        cells.push(`${cell.key.padEnd(keyWidths[index])} - ${cell.desc}`)
+        cells.push(`${cell.key.padEnd(keyWidths[index] ?? 0)} - ${cell.desc}`)
       }
     }
     return cells
   })
 
-  const widths = new Array(columnCount).fill(0)
+  const widths = new Array<number>(columnCount).fill(0)
   cellRows.forEach((cells) => {
     cells.forEach((cell, index) => {
-      widths[index] = Math.max(widths[index], cell.length)
+      widths[index] = Math.max(widths[index] ?? 0, cell.length)
     })
   })
 
   // options.width - общая ширина таблицы; лишнее место делится между колонками.
-  if (options.width) {
+  if (options.width !== undefined && columnCount > 0) {
     const total = widths.reduce((sum, width) => sum + width, 0) + columnCount * 3 + 1
     const extra = options.width - total
     if (extra > 0) {
       const each = Math.floor(extra / columnCount)
       for (let index = 0; index < columnCount; index += 1) {
-        widths[index] += each
+        widths[index] = (widths[index] ?? 0) + each
       }
-      widths[columnCount - 1] += extra - each * columnCount
+      widths[columnCount - 1] = (widths[columnCount - 1] ?? 0) + extra - each * columnCount
     }
   }
 
   return buildTable(widths, null, cellRows)
 }
 
-function parseHintCell(cell) {
+function parseHintCell(cell: string): { key: string; desc: string | null } {
   const at = cell.indexOf(' - ')
   if (at < 0) {
     return { key: cell, desc: null }
@@ -309,7 +337,11 @@ function parseHintCell(cell) {
 }
 
 // Нумерованное меню: колонка "##" + колонка с названиями. Курсор - ">".
-export function menuTable(header, labels, selectedIndex) {
+export function menuTable(
+  header: string,
+  labels: readonly string[],
+  selectedIndex: number,
+): string[] {
   const rows = labels.map((label, index) => [
     String(index + 1).padStart(2, '0'),
     `${index === selectedIndex ? '>' : ' '} ${label}`,
@@ -319,13 +351,17 @@ export function menuTable(header, labels, selectedIndex) {
 
 // Меню с группами на одном экране. Строки-заголовки групп не выбираются,
 // нумерация пунктов сквозная. groups: [{ title, labels }].
-export function groupedMenuTable(header, groups, selectedIndex) {
+export function groupedMenuTable(
+  header: string,
+  groups: readonly { title: string; labels: readonly string[] }[],
+  selectedIndex: number,
+): string[] {
   const b = BOX_SINGLE
   const widths = [2, 29]
-  const rule = (left, middle, right) =>
+  const rule = (left: string, middle: string, right: string): string =>
     left + widths.map((width) => b.h.repeat(width + 2)).join(middle) + right
-  const row = (number, text) =>
-    `${b.v} ${number.padEnd(widths[0])} ${b.v} ${text.padEnd(widths[1]).slice(0, widths[1])} ${b.v}`
+  const row = (number: string, text: string): string =>
+    `${b.v} ${number.padEnd(widths[0] ?? 0)} ${b.v} ${text.padEnd(widths[1] ?? 0).slice(0, widths[1] ?? 0)} ${b.v}`
 
   const lines = [rule(b.tl, b.tt, b.tr), row('##', header), rule(b.lt, b.x, b.rt)]
   let index = 0
@@ -347,14 +383,19 @@ export function groupedMenuTable(header, groups, selectedIndex) {
 }
 
 // Двойное окно с необязательным заголовком в верхней границе.
-export function windowBox(title, content, options = {}) {
+export function windowBox(
+  title: string | null | undefined,
+  content: readonly string[],
+  options: { maxInner?: number; minInner?: number } = {},
+): string[] {
   const b = BOX_DOUBLE
-  const clipped = options.maxInner
-    ? content.map((line) => line.slice(0, options.maxInner))
-    : content
+  const clipped =
+    options.maxInner !== undefined
+      ? content.map((line) => line.slice(0, options.maxInner))
+      : content
   const head = title ? `${b.h} ${title} ` : ''
   const inner = Math.max(
-    options.minInner || 0,
+    options.minInner ?? 0,
     head.length - 2,
     ...clipped.map((line) => line.length),
   )
@@ -368,7 +409,7 @@ export function windowBox(title, content, options = {}) {
 }
 
 // Двойная рамка игрового поля шириной cols: верх, низ и символ боковой стенки.
-export function fieldBorder(cols) {
+export function fieldBorder(cols: number): { top: string; bottom: string; side: string } {
   const b = BOX_DOUBLE
   return {
     top: `${b.tl}${b.h.repeat(cols)}${b.tr}`,
@@ -379,34 +420,14 @@ export function fieldBorder(cols) {
 
 // ---------- banners ----------
 // Крупные заголовки (3 строки). Строки выравниваются до одной ширины.
-function makeBanner(lines) {
+function makeBanner(lines: readonly string[]): string[] {
   const width = Math.max(...lines.map((line) => line.length))
   return lines.map((line) => line.padEnd(width, ' '))
 }
 
-export const BANNERS = {
-  title: makeBanner([
-    '█▀█ █▀▀ █▀▀ ▀█▀ ▀█▀   █▀▀ █▀█ █   █   █▀▀ █▀▀ ▀█▀ ▀█▀ █▀█ █▀█',
-    '█▀█ ▀▀█ █    █   █    █   █ █ █   █   █▀▀ █    █   █  █ █ █ █',
-    '▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀   ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀  ▀  ▀▀▀ ▀▀▀ ▀ ▀',
-  ]),
-  arts: makeBanner(['█▀█ █▀▄ ▀█▀ █▀▀', '█▀█ █▀▄  █  ▀▀█', '▀ ▀ ▀ ▀  ▀  ▀▀▀']),
-  render3d: makeBanner([
-    '█▀▄ █▀▀ █▀█ █▀▄ █▀▀ █▀▄   ▀▀█ █▀▄',
-    '█▀▄ █▀▀ █ █ █ █ █▀▀ █▀▄    ▀▄ █ █',
-    '▀ ▀ ▀▀▀ ▀ ▀ ▀▀  ▀▀▀ ▀ ▀   ▀▀  ▀▀ ',
-  ]),
-  gameoflife: makeBanner([
-    '█▀▀ █▀█ █▄█ █▀▀   █▀█ █▀▀   █   ▀█▀ █▀▀ █▀▀',
-    '█ █ █▀█ █ █ █▀▀   █ █ █▀▀   █    █  █▀▀ █▀▀',
-    '▀▀▀ ▀ ▀ ▀ ▀ ▀▀▀   ▀▀▀ ▀     ▀▀▀ ▀▀▀ ▀   ▀▀▀',
-  ]),
-  snake: makeBanner(['█▀▀ █▀█ █▀█ █ █ █▀▀', '▀▀█ █ █ █▀█ █▀▄ █▀▀', '▀▀▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀▀▀']),
-}
-
 // ---------- tab banners ----------
 // Буквы того же шрифта 3x3, из них собираются надписи вкладок.
-const GLYPHS = {
+const GLYPHS: Record<string, readonly string[]> = {
   A: ['█▀█', '█▀█', '▀ ▀'],
   C: ['█▀▀', '█  ', '▀▀▀'],
   E: ['█▀▀', '█▀▀', '▀▀▀'],
@@ -422,25 +443,45 @@ const GLYPHS = {
   T: ['▀█▀', ' █ ', ' ▀ '],
 }
 
-export function bannerFromWord(word) {
-  return [0, 1, 2].map((row) => [...word].map((letter) => GLYPHS[letter][row]).join(' '))
+export function bannerFromWord(word: string): string[] {
+  return [0, 1, 2].map((row) =>
+    Array.from(word)
+      .map((letter) => GLYPHS[letter]?.[row] ?? '')
+      .join(' '),
+  )
 }
 
-Object.assign(BANNERS, {
+export const BANNERS = {
+  title: makeBanner([
+    '█▀█ █▀▀ █▀▀ ▀█▀ ▀█▀   █▀▀ █▀█ █   █   █▀▀ █▀▀ ▀█▀ ▀█▀ █▀█ █▀█',
+    '█▀█ ▀▀█ █    █   █    █   █ █ █   █   █▀▀ █    █   █  █ █ █ █',
+    '▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀   ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀ ▀▀▀  ▀  ▀▀▀ ▀▀▀ ▀ ▀',
+  ]),
+  render3d: makeBanner([
+    '█▀▄ █▀▀ █▀█ █▀▄ █▀▀ █▀▄   ▀▀█ █▀▄',
+    '█▀▄ █▀▀ █ █ █ █ █▀▀ █▀▄    ▀▄ █ █',
+    '▀ ▀ ▀▀▀ ▀ ▀ ▀▀  ▀▀▀ ▀ ▀   ▀▀  ▀▀ ',
+  ]),
+  gameoflife: makeBanner([
+    '█▀▀ █▀█ █▄█ █▀▀   █▀█ █▀▀   █   ▀█▀ █▀▀ █▀▀',
+    '█ █ █▀█ █ █ █▀▀   █ █ █▀▀   █    █  █▀▀ █▀▀',
+    '▀▀▀ ▀ ▀ ▀ ▀ ▀▀▀   ▀▀▀ ▀     ▀▀▀ ▀▀▀ ▀   ▀▀▀',
+  ]),
+  snake: makeBanner(['█▀▀ █▀█ █▀█ █ █ █▀▀', '▀▀█ █ █ █▀█ █▀▄ █▀▀', '▀▀▀ ▀ ▀ ▀ ▀ ▀ ▀ ▀▀▀']),
   ascii: bannerFromWord('ASCII'),
   collection: bannerFromWord('COLLECTION'),
   arts: bannerFromWord('ARTS'),
   games: bannerFromWord('GAMES'),
   settings: bannerFromWord('SETTINGS'),
   links: bannerFromWord('LINKS'),
-})
+} satisfies Record<string, string[]>
 
 // Пункт меню: заголовок, выбранный обводится рамкой. Высота всегда ITEM_HEIGHT,
 // чтобы список не прыгал. minWidth выравнивает рамки разных пунктов по ширине.
 export const ITEM_HEIGHT = 5
 
-export function bannerItem(banner, selected, minWidth = 0) {
-  const width = Math.max(banner[0].length + 4, minWidth)
+export function bannerItem(banner: readonly string[], selected: boolean, minWidth = 0): string[] {
+  const width = Math.max((banner[0]?.length ?? 0) + 4, minWidth)
   const inner = banner.map((line) => line.padEnd(width - 4, ' '))
   if (!selected) {
     const blank = ' '.repeat(width)
@@ -459,7 +500,7 @@ const CP437_HIGH =
   'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'
 const VGA_SAFE = new Set(Array.from(CP437_HIGH))
 
-export function cellHtml(char) {
+export function cellHtml(char: string): string {
   if (char === '&') {
     return '&amp;'
   }
@@ -469,31 +510,36 @@ export function cellHtml(char) {
   if (char === '>') {
     return '&gt;'
   }
-  if (char.codePointAt(0) < 127 || VGA_SAFE.has(char)) {
+  if ((char.codePointAt(0) ?? 0) < 127 || VGA_SAFE.has(char)) {
     return char
   }
   return `<span class="cw">${char}</span>`
 }
 
 // chars - массив отдельных символов (по одному на знакоместо).
-export function cellsToHtml(chars) {
+export function cellsToHtml(chars: readonly string[]): string {
   return chars.map(cellHtml).join('')
 }
 
-export function textToHtml(text) {
+export function textToHtml(text: string): string {
   return cellsToHtml(Array.from(text))
 }
 
 // ---------- char rows with marks ----------
 // rows - массив массивов символов (по одному на знакоместо), marks - плоский список
 // { row, from, to, cls?, style? }. Отмеченный участок оборачивается в span.
-export function charRowsToHtml(rows, marks = []) {
-  const byRow = new Map()
+export function charRowsToHtml(
+  rows: readonly (readonly string[])[],
+  marks: readonly Mark[] = [],
+): string {
+  const byRow = new Map<number, Mark[]>()
   marks.forEach((mark) => {
-    if (!byRow.has(mark.row)) {
-      byRow.set(mark.row, [])
+    const rowMarks = byRow.get(mark.row)
+    if (rowMarks) {
+      rowMarks.push(mark)
+    } else {
+      byRow.set(mark.row, [mark])
     }
-    byRow.get(mark.row).push(mark)
   })
 
   return rows
@@ -529,7 +575,7 @@ export function charRowsToHtml(rows, marks = []) {
     .join('\n')
 }
 
-export function rowsToHtml(lines, marks = []) {
+export function rowsToHtml(lines: readonly string[], marks: readonly Mark[] = []): string {
   return charRowsToHtml(
     lines.map((line) => Array.from(line)),
     marks,
@@ -538,12 +584,19 @@ export function rowsToHtml(lines, marks = []) {
 
 // ---------- hints and views ----------
 // Подсказка без рамки: ячейки строки через 4 пробела.
-export function buildHintText(rows, gap = 4) {
-  return rows.map((row) => row.filter(Boolean).join(' '.repeat(gap)))
+export function buildHintText(
+  rows: readonly (readonly (string | false | null | undefined)[])[],
+  gap = 4,
+): string[] {
+  return rows.map((row) =>
+    row
+      .filter((cell): cell is string => typeof cell === 'string' && cell !== '')
+      .join(' '.repeat(gap)),
+  )
 }
 
 // Выбор стрелками: пока выбора нет (active=false), первое нажатие выбирает крайний пункт.
-export function stepIndex(index, count, dir, active) {
+export function stepIndex(index: number, count: number, dir: number, active: boolean): number {
   if (!active) {
     return dir > 0 ? 0 : count - 1
   }
@@ -552,23 +605,26 @@ export function stepIndex(index, count, dir, active) {
 
 // Склеивает блоки { lines, marks?, hits?, left? } в один вид; блоки выравниваются
 // по центру самого широкого. Отметки и зоны мыши смещаются вместе с блоком.
-export function composeView(blocks) {
-  const widthOf = (block) => Math.max(0, ...block.lines.map((line) => Array.from(line).length))
+export function composeView<Action = unknown>(
+  blocks: readonly ViewBlock<Action>[],
+): ComposedView<Action> {
+  const widthOf = (block: ViewBlock<Action>): number =>
+    Math.max(0, ...block.lines.map((line) => Array.from(line).length))
   const width = Math.max(0, ...blocks.map(widthOf))
-  const lines = []
-  const marks = []
-  const hits = []
+  const lines: string[] = []
+  const marks: Mark[] = []
+  const hits: Hit<Action>[] = []
 
   blocks.forEach((block) => {
     const dx = block.left ? 0 : Math.floor((width - widthOf(block)) / 2)
     const top = lines.length
     block.lines.forEach((line) => lines.push(' '.repeat(dx) + line))
-    ;(block.marks || []).forEach((mark) =>
-      marks.push({ ...mark, row: mark.row + top, from: mark.from + dx, to: mark.to + dx }),
-    )
-    ;(block.hits || []).forEach((hit) =>
-      hits.push({ ...hit, row: hit.row + top, from: hit.from + dx, to: hit.to + dx }),
-    )
+    ;(block.marks ?? []).forEach((mark) => {
+      marks.push({ ...mark, row: mark.row + top, from: mark.from + dx, to: mark.to + dx })
+    })
+    ;(block.hits ?? []).forEach((hit) => {
+      hits.push({ ...hit, row: hit.row + top, from: hit.from + dx, to: hit.to + dx })
+    })
   })
 
   return { lines, marks, hits, width }

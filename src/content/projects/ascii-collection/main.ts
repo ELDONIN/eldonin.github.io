@@ -83,9 +83,7 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
     window.addEventListener('pointerup', onPointerUp)
     terminal.addEventListener('wheel', onWheel, { passive: false })
     terminal.addEventListener('dblclick', onDoubleClick)
-    // Клавиши слушаем только у самого терминала: страница и соседние блоки
-    // не должны реагировать на ввод, пока фокус вне проекта.
-    terminal.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown)
     window.addEventListener('resize', handleResize)
     createMeasureNode()
     handleResize()
@@ -578,7 +576,7 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
     cancelAnimationFrame(state.animationFrame)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
-    terminal.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keydown', onKeyDown)
     window.removeEventListener('resize', handleResize)
     terminal.removeEventListener('contextmenu', preventContextMenu)
     terminal.removeEventListener('pointerdown', onPointerDown)

@@ -25,7 +25,7 @@ app → content → features → shared
 ## Контент
 
 - **Статья** — Markdown в `src/content/articles/<slug>.md`. Запрещено: frontmatter, `#` (h1), HTML, `[[wikilinks]]`. Медиа — `/media_articles/<имя>`. Встраивание проекта/виджета — ` ```project slug=<slug> height=<px> `.
-- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Клавиатурные сокращения навешиваются на элемент проекта (`canvas`/root с фокусом), а не на `window`: иначе проект перехватывает ввод на всей странице. Legacy-проект перед встраиванием переписывается на React; iframe не используется.
+- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Legacy-проект перед встраиванием переписывается на React; iframe не используется.
 - **Виджет статьи** — `src/content/widgets/<slug>/index.tsx` (клиентский компонент; в реестре только `slug` и `load`, без меты). Встраивается блоком ` ```project `, в Playground не попадает.
 
 ## Стиль

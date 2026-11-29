@@ -253,7 +253,6 @@ export function createSketch(
     camera.handleCanvasContextMenu(event)
   }
   const onPointerDown = (event: PointerEvent): void => {
-    canvas.focus({ preventScroll: true })
     camera.startCameraDrag(event)
   }
   const onPointerMove = (event: PointerEvent): void => {
@@ -275,7 +274,6 @@ export function createSketch(
     camera.handlePointerLeave(event)
   }
 
-  canvas.tabIndex = 0
   canvas.addEventListener('contextmenu', onContextMenu)
   canvas.addEventListener('pointerdown', onPointerDown)
   canvas.addEventListener('pointermove', onPointerMove)
@@ -284,8 +282,7 @@ export function createSketch(
   canvas.addEventListener('wheel', onWheel, { passive: false })
   canvas.addEventListener('dblclick', onDoubleClick)
   canvas.addEventListener('pointerleave', onPointerLeave)
-  // Клавиши — только при фокусе на холсте, чтобы не перехватывать страницу.
-  canvas.addEventListener('keydown', handleKeydown)
+  window.addEventListener('keydown', handleKeydown)
 
   seedParticles()
   onNameChange(getCurrentAttractor().name)
@@ -344,7 +341,7 @@ export function createSketch(
       canvas.removeEventListener('wheel', onWheel)
       canvas.removeEventListener('dblclick', onDoubleClick)
       canvas.removeEventListener('pointerleave', onPointerLeave)
-      canvas.removeEventListener('keydown', handleKeydown)
+      window.removeEventListener('keydown', handleKeydown)
       stopThemeObserver()
     },
   }

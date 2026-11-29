@@ -1528,23 +1528,15 @@ export function mountClockGallery(root, title, hint) {
     showClock(currentIndex - 1)
   }
 
-  function focusRoot() {
-    root.focus({ preventScroll: true })
-  }
-
   hintMediaQuery = window.matchMedia('(max-width: 720px)')
   mountCurrentClock()
-  // Слушаем только область часов: глобальные обработчики перехватывали бы
-  // клавиши и тапы на всей странице (docs/AGENTS.md § Тесты/ввод).
-  root.addEventListener('pointerdown', focusRoot)
-  root.addEventListener('keydown', handleKeydown)
-  root.addEventListener('pointerup', handlePointerUp)
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('pointerup', handlePointerUp)
   hintMediaQuery.addEventListener('change', updateHint)
 
   return function destroy() {
-    root.removeEventListener('pointerdown', focusRoot)
-    root.removeEventListener('keydown', handleKeydown)
-    root.removeEventListener('pointerup', handlePointerUp)
+    window.removeEventListener('keydown', handleKeydown)
+    window.removeEventListener('pointerup', handlePointerUp)
     hintMediaQuery.removeEventListener('change', updateHint)
 
     if (activeClock && typeof activeClock.unmount === 'function') {

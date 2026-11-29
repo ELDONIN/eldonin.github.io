@@ -28,6 +28,9 @@ Thumbs.db
 
 -tmp/
 
+# Локальные справочные материалы (не часть сайта и не в git)
+references/
+
 # Next.js
 node_modules/
 .next/

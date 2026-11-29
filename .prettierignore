@@ -2,7 +2,6 @@ node_modules
 .next
 out
 references
-legacy
 public
 src/content/articles
 pnpm-lock.yaml

@@ -15,7 +15,7 @@
 ```sh
 pnpm install        # установка зависимостей
 pnpm dev            # dev-сервер
-pnpm check          # format:check + lint + typecheck + test + build — обязателен перед публикацией
+pnpm check          # format:check + lint + typecheck + build + test — обязателен перед публикацией
 pnpm format         # prettier --write .
 pnpm build          # статический экспорт в out/
 ```
@@ -47,7 +47,6 @@ Gnozila/
 │   ├── og.png                     # 1200×630 (Open Graph)
 │   ├── media_articles/            # медиа статей (картинки/видео/аудио/PDF)
 │   └── projects/<slug>/           # ассеты проектов (шрифты, спрайты, v86)
-├── references/                    # read-only справочные материалы (вне сборки)
 └── src/
     ├── app/                       # маршруты, layout, шапка, страницы ошибок
     │   ├── globals.css            # reset + токены + каркас документа

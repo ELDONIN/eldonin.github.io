@@ -13,13 +13,12 @@ export default [
       'node_modules/**',
       '.next/**',
       'out/**',
+      // Локальные справочные материалы (не в git)
       'references/**',
       'public/**',
       'next-env.d.ts',
       'eslint.config.mjs',
       'vitest.config.mts',
-      // старые файлы проекта, перенесённые в legacy/
-      'legacy/**',
     ],
   },
   ...compat.extends('next/core-web-vitals', 'next/typescript'),

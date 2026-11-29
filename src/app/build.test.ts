@@ -1,17 +1,40 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { articles } from '@/content/articles.meta'
 import { projects } from '@/content/projects'
 
-const OUT = path.join(process.cwd(), 'out')
+const ROOT = process.cwd()
+const OUT = path.join(ROOT, 'out')
 const INDEX = path.join(OUT, 'index.html')
+
+/** Самый новый mtime в файле или каталоге (без node_modules, .git, .next, out). */
+function newestMtime(target: string): number {
+  const stat = statSync(target)
+  if (!stat.isDirectory()) return stat.mtimeMs
+  let newest = stat.mtimeMs
+  for (const entry of readdirSync(target, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+    newest = Math.max(newest, newestMtime(path.join(target, entry.name)))
+  }
+  return newest
+}
+
+const buildMtime = existsSync(INDEX) ? statSync(INDEX).mtimeMs : 0
+const sourceMtime = Math.max(
+  newestMtime(path.join(ROOT, 'src')),
+  newestMtime(path.join(ROOT, 'public')),
+  statSync(path.join(ROOT, 'next.config.ts')).mtimeMs,
+  statSync(path.join(ROOT, 'package.json')).mtimeMs,
+)
+// `pnpm test` без предварительной сборки не должен проверять вчерашний out/.
+const stale = buildMtime < sourceMtime
 
 /**
  * Проверки готовой статики. Запускаются после `pnpm build` (порядок в `pnpm check`);
- * без собранного `out/` блок пропускается, чтобы `pnpm test` работал сам по себе.
+ * без собранного или устаревшего `out/` блок пропускается.
  */
-describe.skipIf(!existsSync(INDEX))('статическая сборка', () => {
+describe.skipIf(buildMtime === 0 || stale)('статическая сборка', () => {
   it('корень редиректит на /playground/ без JavaScript', () => {
     const html = readFileSync(INDEX, 'utf8')
     expect(html).toMatch(/http-equiv="refresh"/i)

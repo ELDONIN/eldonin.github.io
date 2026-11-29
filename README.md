@@ -40,6 +40,7 @@ Gnozila/
 ├── docs/
 │   ├── REQUIREMENTS.md            # требования (что должен делать сайт)
 │   ├── IMPLEMENTATION.md          # архитектура и реализация
+│   ├── DECISIONS.md               # принятые решения (ADR-lite)
 │   └── ROADMAP.md                 # идеи на будущее
 ├── public/                        # копируется в out/ как есть
 │   ├── .nojekyll
@@ -96,4 +97,5 @@ Gnozila/
 - Требования — [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
 - Архитектура и реализация — [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md).
 - Идеи на будущее — [`docs/ROADMAP.md`](docs/ROADMAP.md).
+- Принятые решения — [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - Правила для AI — [`AGENTS.md`](AGENTS.md).

@@ -1,16 +1,14 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
 import {
   BANNERS,
   UI_INSET_LEFT,
   UI_INSET_TOP,
   buildHintTable,
+  buildRows,
   centerText,
-  escapeHtml,
   fieldBorder,
   getTerminalCell,
 } from '../core'
+import type { AppContext, Mark, PointerEventLike, Program, ProgramOutput } from '../types'
 
 const MIN_BRUSH = 1
 // Уровни кисти: 1 - клетка, 2 - крестик, дальше круги растущего размера.
@@ -22,13 +20,41 @@ const HINT_MAX_WIDTH = 82
 const SPRAY_DENSITY = 0.6
 // Таблица подсказок в режиме правки: 2 строки + 2 границы.
 const FOOTER_HEIGHT = 4
-const FOOTER_MODES = [
+const FOOTER_MODES: readonly Pick<GameOfLifeState, 'running' | 'finished'>[] = [
   { running: false, finished: false },
   { running: true, finished: false },
   { running: true, finished: true },
 ]
 
-function createGameOfLifeState() {
+export interface GameOfLifeViewport {
+  originX: number
+  originY: number
+  cols: number
+  rows: number
+}
+
+type PointerAction = 'draw' | 'erase' | null
+
+export interface GameOfLifeState {
+  cols: number
+  rows: number
+  cells: number[]
+  cursorX: number
+  cursorY: number
+  running: boolean
+  finished: boolean
+  generation: number
+  population: number
+  brushSize: number
+  lastStepAt: number
+  stepIntervalMs: number
+  viewport: GameOfLifeViewport | null
+  pointerAction: PointerAction
+}
+
+type FooterState = Pick<GameOfLifeState, 'running' | 'finished' | 'generation' | 'population'>
+
+export function createGameOfLifeState(): GameOfLifeState {
   return {
     cols: 0,
     rows: 0,
@@ -47,7 +73,7 @@ function createGameOfLifeState() {
   }
 }
 
-export function createGameOfLifeProgram() {
+export function createGameOfLifeProgram(): Program<GameOfLifeState> {
   return {
     id: 'gameoflife',
     label: 'Game of Life',
@@ -65,7 +91,7 @@ export function createGameOfLifeProgram() {
   }
 }
 
-function enter(programState, ctx) {
+function enter(programState: GameOfLifeState, ctx: AppContext): void {
   const state = programState
   if (!state.cells.length) {
     Object.assign(state, createGameOfLifeState())
@@ -77,7 +103,7 @@ function enter(programState, ctx) {
   ctx.persistUiState()
 }
 
-function serializeState(programState) {
+function serializeState(programState: GameOfLifeState): unknown {
   return {
     cols: programState.cols,
     rows: programState.rows,
@@ -92,17 +118,22 @@ function serializeState(programState) {
   }
 }
 
-function restoreState(savedState) {
+function numberOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+export function restoreState(savedState: unknown): GameOfLifeState {
   const state = createGameOfLifeState()
-  if (!savedState || typeof savedState !== 'object') {
+  if (typeof savedState !== 'object' || savedState === null) {
     return state
   }
+  const saved = savedState as Record<string, unknown>
 
-  const cols = typeof savedState.cols === 'number' ? Math.max(0, Math.floor(savedState.cols)) : 0
-  const rows = typeof savedState.rows === 'number' ? Math.max(0, Math.floor(savedState.rows)) : 0
+  const cols = typeof saved.cols === 'number' ? Math.max(0, Math.floor(saved.cols)) : 0
+  const rows = typeof saved.rows === 'number' ? Math.max(0, Math.floor(saved.rows)) : 0
   const expectedSize = cols * rows
-  const cells = Array.isArray(savedState.cells)
-    ? savedState.cells.slice(0, expectedSize).map((cell) => (cell ? 1 : 0))
+  const cells = Array.isArray(saved.cells)
+    ? saved.cells.slice(0, expectedSize).map((cell) => (cell ? 1 : 0))
     : []
 
   while (cells.length < expectedSize) {
@@ -112,22 +143,21 @@ function restoreState(savedState) {
   state.cols = cols
   state.rows = rows
   state.cells = cells
-  state.cursorX = typeof savedState.cursorX === 'number' ? Math.floor(savedState.cursorX) : 0
-  state.cursorY = typeof savedState.cursorY === 'number' ? Math.floor(savedState.cursorY) : 0
-  state.running = Boolean(savedState.running)
-  state.finished = state.running && Boolean(savedState.finished)
-  state.generation =
-    typeof savedState.generation === 'number' ? Math.max(0, Math.floor(savedState.generation)) : 0
-  state.brushSize =
-    typeof savedState.brushSize === 'number'
-      ? Math.min(MAX_BRUSH, Math.max(MIN_BRUSH, Math.floor(savedState.brushSize)))
-      : 1
+  state.cursorX = Math.floor(numberOr(saved.cursorX, 0))
+  state.cursorY = Math.floor(numberOr(saved.cursorY, 0))
+  state.running = Boolean(saved.running)
+  state.finished = state.running && Boolean(saved.finished)
+  state.generation = Math.max(0, Math.floor(numberOr(saved.generation, 0)))
+  state.brushSize = Math.min(
+    MAX_BRUSH,
+    Math.max(MIN_BRUSH, Math.floor(numberOr(saved.brushSize, 1))),
+  )
   state.population = countPopulation(state)
   return state
 }
 
 // Подсказки: клавиша, затем пояснение. Режим правки и запуска - разные таблицы.
-function getFooterRows(state) {
+function getFooterRows(state: FooterState): string[][] {
   if (state.running) {
     return [
       [
@@ -144,7 +174,7 @@ function getFooterRows(state) {
   ]
 }
 
-function render(programState, ctx) {
+function render(programState: GameOfLifeState, ctx: AppContext): ProgramOutput {
   const state = programState
   const metrics = getGameOfLifeMetrics(ctx)
   ensureBoard(state, metrics.fieldCols, metrics.fieldRows)
@@ -154,10 +184,12 @@ function render(programState, ctx) {
   // Ширина таблицы подсказок одинакова во всех режимах (правка, игра, конец игры)
   // и равна ширине блока, чтобы она не прыгала при смене режима.
   const widestFooter = Math.max(
-    ...FOOTER_MODES.map((mode) => buildHintTable(getFooterRows({ ...state, ...mode }))[0].length),
+    ...FOOTER_MODES.map(
+      (mode) => buildHintTable(getFooterRows({ ...state, ...mode }))[0]?.length ?? 0,
+    ),
   )
   const frameWidth = visibleCols + 2
-  const blockWidth = Math.max(frameWidth, banner[0].length, widestFooter)
+  const blockWidth = Math.max(frameWidth, banner[0]?.length ?? 0, widestFooter)
   const footerLines = buildHintTable(getFooterRows(state), {
     width: Math.max(widestFooter, Math.min(blockWidth, HINT_MAX_WIDTH)),
   })
@@ -169,27 +201,30 @@ function render(programState, ctx) {
   const framePadding = `${leftPadding}${' '.repeat(frameOffset)}`
   const border = fieldBorder(visibleCols)
   const brush = state.running ? null : getBrushFootprint(state, ctx, visibleCols, visibleRows)
-  const lines = []
+  const lines: string[] = []
+  const marks: Mark[] = []
 
   for (let i = 0; i < topInset; i += 1) {
     lines.push('')
   }
 
   banner.forEach((line) => {
-    lines.push(`${leftPadding}${escapeHtml(centerText(line, blockWidth))}`)
+    lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
   })
   lines.push('')
 
   lines.push(`${framePadding}${border.top}`)
   for (let row = 0; row < visibleRows; row += 1) {
     let line = `${framePadding}${border.side}`
+    const lineIndex = lines.length
     for (let col = 0; col < visibleCols; col += 1) {
       const alive = state.cells[row * state.cols + col] === 1
       const char = alive ? '■' : ' '
-      line +=
-        brush && brush.has(`${col}:${row}`)
-          ? `<span class="gol-cursor">${escapeHtml(char)}</span>`
-          : escapeHtml(char)
+      if (brush?.has(`${String(col)}:${String(row)}`)) {
+        const from = framePadding.length + 1 + col
+        marks.push({ row: lineIndex, from, to: from + 1, cls: 'gol-cursor' })
+      }
+      line += char
     }
     line += border.side
     lines.push(line)
@@ -198,7 +233,7 @@ function render(programState, ctx) {
   lines.push('')
 
   footerLines.forEach((line) => {
-    lines.push(`${leftPadding}${escapeHtml(centerText(line, blockWidth))}`)
+    lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
   })
 
   state.viewport = {
@@ -208,10 +243,10 @@ function render(programState, ctx) {
     rows: visibleRows,
   }
 
-  return { format: 'html', content: lines.join('\n') }
+  return { kind: 'grid', rows: buildRows(lines, marks) }
 }
 
-function tick(programState, ctx, timestamp) {
+function tick(programState: GameOfLifeState, ctx: AppContext, timestamp: number): void {
   const state = programState
   const metrics = getGameOfLifeMetrics(ctx)
   ensureBoard(state, metrics.fieldCols, metrics.fieldRows)
@@ -228,7 +263,7 @@ function tick(programState, ctx, timestamp) {
     return
   }
 
-  const nextCells = new Array(state.cells.length).fill(0)
+  const nextCells = new Array<number>(state.cells.length).fill(0)
   let nextPopulation = 0
   for (let row = 0; row < state.rows; row += 1) {
     for (let col = 0; col < state.cols; col += 1) {
@@ -237,7 +272,7 @@ function tick(programState, ctx, timestamp) {
       const neighbors = countNeighbors(state, col, row)
       const nextAlive = neighbors === 3 || (alive && neighbors === 2)
       nextCells[index] = nextAlive ? 1 : 0
-      nextPopulation += nextCells[index]
+      nextPopulation += nextCells[index] ?? 0
     }
   }
 
@@ -252,7 +287,7 @@ function tick(programState, ctx, timestamp) {
   ctx.persistProgramState('gameoflife')
 }
 
-function onKeyDown(programState, ctx, event) {
+function onKeyDown(programState: GameOfLifeState, ctx: AppContext, event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault()
     exitToMenu(programState, ctx)
@@ -325,7 +360,7 @@ function onKeyDown(programState, ctx, event) {
 }
 
 // [ и ] (и те же физические клавиши в русской раскладке).
-function getBrushDelta(event) {
+function getBrushDelta(event: KeyboardEvent): number {
   if (
     event.code === 'BracketLeft' ||
     event.key === '[' ||
@@ -347,7 +382,11 @@ function getBrushDelta(event) {
   return 0
 }
 
-function onPointerDown(programState, ctx, event) {
+function onPointerDown(
+  programState: GameOfLifeState,
+  ctx: AppContext,
+  event: PointerEventLike,
+): void {
   // Клетки закончились: любое нажатие (в том числе мыши) возвращает в правку.
   if (programState.running && programState.finished) {
     event.preventDefault()
@@ -375,7 +414,11 @@ function onPointerDown(programState, ctx, event) {
   }
 }
 
-function onPointerMove(programState, ctx, event) {
+function onPointerMove(
+  programState: GameOfLifeState,
+  ctx: AppContext,
+  event: PointerEventLike,
+): void {
   if (programState.running) {
     return
   }
@@ -395,11 +438,11 @@ function onPointerMove(programState, ctx, event) {
   paintBrush(programState, ctx, target.col, target.row, programState.pointerAction === 'draw')
 }
 
-function onPointerUp(programState) {
+function onPointerUp(programState: GameOfLifeState): void {
   programState.pointerAction = null
 }
 
-function stopRun(programState, ctx) {
+function stopRun(programState: GameOfLifeState, ctx: AppContext): void {
   programState.running = false
   programState.finished = false
   programState.lastStepAt = 0
@@ -407,7 +450,7 @@ function stopRun(programState, ctx) {
 }
 
 // Выход кликом по панели вкладок.
-function leave(programState, ctx) {
+function leave(programState: GameOfLifeState, ctx: AppContext): void {
   programState.running = false
   programState.finished = false
   programState.lastStepAt = 0
@@ -416,7 +459,7 @@ function leave(programState, ctx) {
   ctx.persistProgramState('gameoflife')
 }
 
-function exitToMenu(programState, ctx) {
+function exitToMenu(programState: GameOfLifeState, ctx: AppContext): void {
   programState.running = false
   programState.finished = false
   programState.lastStepAt = 0
@@ -427,18 +470,18 @@ function exitToMenu(programState, ctx) {
 }
 
 // Баннер сверху и таблица подсказок снизу занимают место.
-function getGameOfLifeMetrics(ctx) {
+function getGameOfLifeMetrics(ctx: AppContext): { fieldCols: number; fieldRows: number } {
   const fieldCols = Math.max(16, Math.min(120, ctx.viewportCols - UI_INSET_LEFT - 8))
   const fieldRows = Math.max(8, Math.min(40, ctx.viewportRows - 13))
   return { fieldCols, fieldRows }
 }
 
-function ensureBoard(state, cols, rows) {
+function ensureBoard(state: GameOfLifeState, cols: number, rows: number): void {
   if (state.cols === cols && state.rows === rows && state.cells.length === cols * rows) {
     return
   }
 
-  const nextCells = new Array(cols * rows).fill(0)
+  const nextCells = new Array<number>(cols * rows).fill(0)
   const copyCols = Math.min(cols, state.cols)
   const copyRows = Math.min(rows, state.rows)
   for (let row = 0; row < copyRows; row += 1) {
@@ -457,7 +500,7 @@ function ensureBoard(state, cols, rows) {
 
 // Круглая кисть. Символ вдвое выше своей ширины, поэтому по горизонтали
 // берётся больше клеток (x масштабируется на charAspect) - на экране получается круг.
-function getBrushOffsets(size, aspect) {
+export function getBrushOffsets(size: number, aspect: number): [number, number][] {
   if (size <= 1) {
     return [[0, 0]]
   }
@@ -480,7 +523,7 @@ function getBrushOffsets(size, aspect) {
   const radius = size - 0.5
   const reachY = Math.floor(radius)
   const reachX = Math.ceil(radius / a)
-  const offsets = []
+  const offsets: [number, number][] = []
   for (let dy = -reachY; dy <= reachY; dy += 1) {
     for (let dx = -reachX; dx <= reachX; dx += 1) {
       if ((dx * a) ** 2 + dy * dy <= radius * radius + 1e-6) {
@@ -491,19 +534,30 @@ function getBrushOffsets(size, aspect) {
   return offsets
 }
 
-function getBrushFootprint(state, ctx, visibleCols, visibleRows) {
-  const footprint = new Set()
+function getBrushFootprint(
+  state: GameOfLifeState,
+  ctx: AppContext,
+  visibleCols: number,
+  visibleRows: number,
+): Set<string> {
+  const footprint = new Set<string>()
   getBrushOffsets(state.brushSize, ctx.charAspect).forEach(([dx, dy]) => {
     const col = state.cursorX + dx
     const row = state.cursorY + dy
     if (col >= 0 && col < visibleCols && row >= 0 && row < visibleRows) {
-      footprint.add(`${col}:${row}`)
+      footprint.add(`${String(col)}:${String(row)}`)
     }
   })
   return footprint
 }
 
-function paintBrush(state, ctx, col, row, alive) {
+function paintBrush(
+  state: GameOfLifeState,
+  ctx: AppContext,
+  col: number,
+  row: number,
+  alive: boolean,
+): void {
   const spray = alive && state.brushSize >= FIRST_SPRAY_LEVEL
   getBrushOffsets(state.brushSize, ctx.charAspect).forEach(([dx, dy]) => {
     const targetCol = col + dx
@@ -520,7 +574,7 @@ function paintBrush(state, ctx, col, row, alive) {
   ctx.persistProgramState('gameoflife')
 }
 
-function clearBoard(state, ctx) {
+function clearBoard(state: GameOfLifeState, ctx: AppContext): void {
   state.cells.fill(0)
   state.generation = 0
   state.population = 0
@@ -528,7 +582,7 @@ function clearBoard(state, ctx) {
   ctx.persistProgramState('gameoflife')
 }
 
-function randomizeBoard(state, ctx) {
+function randomizeBoard(state: GameOfLifeState, ctx: AppContext): void {
   for (let i = 0; i < state.cells.length; i += 1) {
     state.cells[i] = Math.random() > 0.72 ? 1 : 0
   }
@@ -538,11 +592,15 @@ function randomizeBoard(state, ctx) {
   ctx.persistProgramState('gameoflife')
 }
 
-function countPopulation(state) {
+export function countPopulation(state: Pick<GameOfLifeState, 'cells'>): number {
   return state.cells.reduce((sum, cell) => sum + (cell ? 1 : 0), 0)
 }
 
-function countNeighbors(state, col, row) {
+export function countNeighbors(
+  state: Pick<GameOfLifeState, 'cells' | 'cols' | 'rows'>,
+  col: number,
+  row: number,
+): number {
   let neighbors = 0
   for (let dy = -1; dy <= 1; dy += 1) {
     for (let dx = -1; dx <= 1; dx += 1) {
@@ -551,33 +609,35 @@ function countNeighbors(state, col, row) {
       }
       const wrappedCol = wrapCoord(col + dx, state.cols)
       const wrappedRow = wrapCoord(row + dy, state.rows)
-      neighbors += state.cells[wrappedRow * state.cols + wrappedCol]
+      neighbors += state.cells[wrappedRow * state.cols + wrappedCol] ?? 0
     }
   }
   return neighbors
 }
 
-function getPointerCell(state, ctx, clientX, clientY) {
-  const cell = state.viewport ? getTerminalCell(ctx, clientX, clientY) : null
+function getPointerCell(
+  state: GameOfLifeState,
+  ctx: AppContext,
+  clientX: number,
+  clientY: number,
+): { col: number; row: number } | null {
+  const viewport = state.viewport
+  if (!viewport) return null
+  const cell = getTerminalCell(ctx, clientX, clientY)
   if (!cell) {
     return null
   }
 
-  const fieldCol = cell.col - state.viewport.originX
-  const fieldRow = cell.row - state.viewport.originY
-  if (
-    fieldCol < 0 ||
-    fieldCol >= state.viewport.cols ||
-    fieldRow < 0 ||
-    fieldRow >= state.viewport.rows
-  ) {
+  const fieldCol = cell.col - viewport.originX
+  const fieldRow = cell.row - viewport.originY
+  if (fieldCol < 0 || fieldCol >= viewport.cols || fieldRow < 0 || fieldRow >= viewport.rows) {
     return null
   }
 
   return { col: fieldCol, row: fieldRow }
 }
 
-function wrapCoord(value, size) {
+function wrapCoord(value: number, size: number): number {
   if (size <= 0) {
     return 0
   }

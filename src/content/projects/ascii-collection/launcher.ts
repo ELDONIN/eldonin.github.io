@@ -14,19 +14,22 @@ import {
   ITEM_HEIGHT,
   bannerItem,
   buildHintText,
+  buildRows,
   buildTable,
-  charRowsToHtml,
   getTerminalCell,
   textLength,
 } from './core'
 import { ASCII_ARTS } from './ascii-arts'
 import type { AsciiArt } from './ascii-arts'
 import { ASCII_LINKS } from './ascii-links'
+import type { CSSProperties } from 'react'
 import type {
   AppContext,
+  GridScreen,
   Mark,
   PointerEventLike,
   Program,
+  Row,
   SettingsApi,
   TerminalCell,
 } from './types'
@@ -94,12 +97,12 @@ type LauncherHit =
   | { kind: 'link'; index: number }
 
 export interface LauncherApi {
-  render(ctx: AppContext, settings: SettingsApi): string
+  render(ctx: AppContext, settings: SettingsApi): GridScreen
   onKeyDown(ctx: AppContext, event: KeyboardEvent, settings: SettingsApi): void
   onPointerMove(ctx: AppContext, event: PointerEventLike): void
   onPointerDown(ctx: AppContext, event: PointerEventLike, settings: SettingsApi): void
   onWheel(ctx: AppContext, event: PointerEventLike): void
-  renderSidebar(ctx: AppContext): string[]
+  renderSidebar(ctx: AppContext): Row[]
   hitSidebar(ctx: AppContext, event: PointerEventLike): number
   openTab(ctx: AppContext, index: number): void
   serialize(): { tab: number | null }
@@ -193,7 +196,7 @@ export function createLauncher(): LauncherApi {
     return state.tab === TAB_GAMES || (state.tab === TAB_SETTINGS && settings.isBig())
   }
 
-  function render(ctx: AppContext, settings: SettingsApi): string {
+  function render(ctx: AppContext, settings: SettingsApi): GridScreen {
     state.ctx = ctx
     state.settings = settings
     const cols = ctx.viewportCols
@@ -251,21 +254,36 @@ export function createLauncher(): LauncherApi {
       drawText(canvas, centerX(area, line.length), area.footerY + row, line, area.width)
     })
 
-    let html = charRowsToHtml(canvas, marks)
-    if (layer) {
-      html += `<div class="biglayer" style="left:${String(CONTENT_X)}ch;top:${String(CONTENT_TOP * 16)}px"><div class="big">${charRowsToHtml(layer.canvas, layer.marks)}</div></div>`
+    return {
+      kind: 'grid',
+      rows: buildRows(
+        canvas.map((row) => row.join('')),
+        marks,
+      ),
+      layers: layer
+        ? [
+            {
+              rows: buildRows(
+                layer.canvas.map((row) => row.join('')),
+                layer.marks,
+              ),
+              xCh: CONTENT_X,
+              yPx: CONTENT_TOP * 16,
+              scale: BIG_SCALE,
+            },
+          ]
+        : undefined,
     }
-    return html
   }
 
   // Панель вкладок отдельно: рисуется слева от запущенной игры.
-  function renderSidebar(ctx: AppContext): string[] {
+  function renderSidebar(ctx: AppContext): Row[] {
     state.ctx = ctx
     const rows = ctx.viewportRows
     const canvas = createCanvas(CONTENT_X, rows)
     drawSidebar(canvas, rows)
     drawDivider(canvas)
-    return charRowsToHtml(canvas, []).split('\n')
+    return buildRows(canvas.map((row) => row.join('')))
   }
 
   // Номер вкладки под курсором (для клика по панели во время игры) или -1.
@@ -754,7 +772,7 @@ export function createLauncher(): LauncherApi {
       const inContent = cell !== null && state.tab === TAB_SETTINGS && cell.col >= CONTENT_X
       overSetting = state.settings.pointerMove(ctx, inContent ? toLayerCell(cell) : null)
     }
-    ctx.terminal.style.cursor = hit || overSetting ? 'pointer' : 'default'
+    ctx.setCursor(hit || overSetting ? 'pointer' : 'default')
   }
 
   function onPointerDown(ctx: AppContext, event: PointerEventLike, settings: SettingsApi): void {
@@ -880,7 +898,7 @@ export function createLauncher(): LauncherApi {
   // ---------- actions ----------
   function openArt(ctx: AppContext, index: number): void {
     if (ASCII_ARTS[index]) {
-      ctx.terminal.style.cursor = 'default'
+      ctx.setCursor('default')
       state.arts.active = index
       ctx.openProgram('artview', [ASCII_ARTS, index])
     }
@@ -889,7 +907,7 @@ export function createLauncher(): LauncherApi {
   function startGame(ctx: AppContext, index: number): void {
     const program = gamePrograms(ctx)[index]
     if (program) {
-      ctx.terminal.style.cursor = 'default'
+      ctx.setCursor('default')
       state.games.index = index
       state.games.kbd = false
       ctx.openProgram(program.id)
@@ -947,11 +965,16 @@ function drawText(canvas: Canvas, x: number, y: number, text: string, maxWidth =
 
 // Плашка названия наведённого арта: полоса от середины первой клетки до середины последней.
 // row 0 - нижняя половина клеток, 1 - целиком (текст инвертируется), 2 - верхняя половина.
-function barStyle(row: number): string {
+function barStyle(row: number): CSSProperties {
   const height = row === 1 ? '100%' : '50%'
   const position = row === 0 ? '100%' : '0'
-  const color = row === 1 ? 'color:var(--bg);' : ''
-  return `${color}background-image:linear-gradient(var(--text),var(--text));background-repeat:no-repeat;background-size:calc(100% - 1ch) ${height};background-position:0.5ch ${position}`
+  return {
+    color: row === 1 ? 'var(--bg)' : undefined,
+    backgroundImage: 'linear-gradient(var(--text),var(--text))',
+    backgroundRepeat: 'no-repeat',
+    backgroundSize: `calc(100% - 1ch) ${height}`,
+    backgroundPosition: `0.5ch ${position}`,
+  }
 }
 
 function addMark(marks: Mark[], row: number, from: number, to: number, cls: string): void {

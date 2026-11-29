@@ -44,6 +44,7 @@ export function createSettings(): SettingsApi {
     state.view = null
     state.hover = null
     state.kbd = false
+    state.hits = []
   }
 
   // Вернуться к списку разделов (при смене вкладки).
@@ -64,6 +65,7 @@ export function createSettings(): SettingsApi {
   function back(): void {
     state.view = null
     state.hover = null
+    state.hits = []
   }
 
   function sectionsView(): PanelResult {
@@ -96,10 +98,18 @@ export function createSettings(): SettingsApi {
     ctx: AppContext,
     layout: { maxRows: number; maxWidth: number },
   ): PanelResult {
-    if (state.view === null) return sectionsView()
+    if (state.view === null) {
+      const content = sectionsView()
+      state.hits = content.hits
+      return content
+    }
     const panel = panels[state.view]
     const panelState = state.panelStates[state.view]
-    if (!panel || panelState === undefined) return sectionsView()
+    if (!panel || panelState === undefined) {
+      const content = sectionsView()
+      state.hits = content.hits
+      return content
+    }
     const content = panel.render(panelState, ctx, {
       hover: state.hover,
       kbd: state.kbd,

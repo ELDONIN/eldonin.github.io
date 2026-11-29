@@ -290,31 +290,31 @@
   background: transparent;
 }
 
-.map-surface .leaflet-container {
+.map-surface :global(.leaflet-container) {
   width: 100%;
   height: 100%;
   display: block;
   background: transparent;
 }
 
-.map-surface .leaflet-control-zoom a {
+.map-surface :global(.leaflet-control-zoom a) {
   background: var(--code-bg);
   color: var(--clock-text);
   border-bottom-color: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
-.map-surface .leaflet-control-zoom {
+.map-surface :global(.leaflet-control-zoom) {
   border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
   box-shadow: 0 10px 24px var(--clock-shade);
 }
 
-.map-surface .leaflet-control-attribution {
+.map-surface :global(.leaflet-control-attribution) {
   background: var(--code-bg);
   color: color-mix(in srgb, var(--fg) 70%, transparent);
   font-size: 10px;
 }
 
-.map-surface .leaflet-control-attribution a {
+.map-surface :global(.leaflet-control-attribution a) {
   color: color-mix(in srgb, var(--fg) 84%, transparent);
 }
 
@@ -635,7 +635,7 @@
   font-feature-settings: 'tnum' 1;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 48rem) {
   .clock-root {
     padding: 16px;
   }

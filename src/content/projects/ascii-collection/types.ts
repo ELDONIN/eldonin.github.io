@@ -1,11 +1,13 @@
 /** Общие типы ASCII-коллекции (docs/IMPLEMENTATION.md § Запуск проектов). */
 
+import type { CSSProperties } from 'react'
+
 export interface Mark {
   row: number
   from: number
   to: number
   cls?: string
-  style?: string
+  style?: CSSProperties
 }
 
 export interface Hit<Action = unknown> {
@@ -43,11 +45,22 @@ export interface TerminalMeasure {
   contentOffsetCols: number
 }
 
+export interface RectLike {
+  left: number
+  top: number
+  width: number
+  height: number
+  right: number
+  bottom: number
+}
+
 export interface PointerEventLike {
   button: number
   clientX: number
   clientY: number
   deltaY?: number
+  currentTarget?: { getBoundingClientRect(): RectLike }
+  target?: { getBoundingClientRect(): RectLike }
   preventDefault(): void
 }
 
@@ -120,10 +133,47 @@ export interface Panel<State = Record<string, unknown>> {
   wantsText(state: State): boolean
 }
 
-export interface ProgramOutput {
-  format: 'text' | 'html'
-  content: string
+/** Сегмент строки: обычный текст, подсветка или символ вне VGA-шрифта (1ch). */
+export interface Segment {
+  text: string
+  cls?: string
+  cw?: boolean
+  style?: CSSProperties
 }
+
+export interface Row {
+  segments: readonly Segment[]
+}
+
+/** Крупный слой вкладки: своя сетка, сдвинутая от левого верхнего угла терминала. */
+export interface GridLayer {
+  rows: readonly Row[]
+  xCh: number
+  yPx: number
+  scale: number
+}
+
+export interface GridScreen {
+  kind: 'grid'
+  rows: readonly Row[]
+  layers?: readonly GridLayer[]
+}
+
+export interface TextScreen {
+  kind: 'text'
+  lines: readonly string[]
+}
+
+export interface ArtScreen {
+  kind: 'art'
+  rows: readonly Row[]
+  scale: 1 | 2
+  topRows: number
+  leftCols: number
+  footer: readonly string[]
+}
+
+export type ProgramOutput = GridScreen | TextScreen | ArtScreen
 
 export interface Program<State = object> {
   id: string
@@ -147,7 +197,7 @@ export interface Program<State = object> {
 
 /** Контекст приложения, который программы получают при отрисовке и обработке ввода. */
 export interface AppContext {
-  terminal: HTMLPreElement
+  terminal: HTMLElement
   programs: readonly Program[]
   readonly contentOffsetCols: number
   readonly viewportCols: number
@@ -164,4 +214,6 @@ export interface AppContext {
   persistConsoleSettings(): void
   getConsoleColors(): ConsoleColors
   applyConsoleColors(text: string, background: string): void
+  /** Курсор терминала: React-хост ставит style, движок не пишет в DOM. */
+  setCursor(cursor: 'default' | 'pointer'): void
 }

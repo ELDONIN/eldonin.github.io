@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import {
   STORAGE_KEYS,
   buildHintText,
@@ -189,10 +190,10 @@ function newCardLines(): string[] {
   ]
 }
 
-function comboStyle(combo: Colors, inverted: boolean): string {
+function comboStyle(combo: Colors, inverted: boolean): CSSProperties {
   return inverted
-    ? `color:${combo.background};background:${combo.text}`
-    : `color:${combo.text};background:${combo.background}`
+    ? { color: combo.background, background: combo.text }
+    : { color: combo.text, background: combo.background }
 }
 
 // ---------- render ----------

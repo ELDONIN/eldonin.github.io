@@ -1,32 +1,32 @@
-// Точка входа ASCII-коллекции: состояние приложения, реестр программ, ввод и отрисовка.
+// Движок ASCII-коллекции: состояние, реестр программ, ввод и отрисовка.
+// DOM/rAF/listeners живут в React-хосте (index.tsx), движок только считает экран.
 import {
   DEFAULT_CONSOLE_COLORS,
-  FONT_CHAR_HEIGHT,
   STORAGE_KEYS,
   STORAGE_PREFIX,
   clearStoragePrefix,
+  concatRows,
   readStorageJson,
-  textToHtml,
   removeStorageKey,
+  textToRows,
   writeStorageJson,
 } from './core'
 import { CONTENT_COLS, createLauncher } from './launcher'
-import type { PointerEventLike } from './types'
+import type { PointerEventLike, RectLike } from './types'
 import { createArtViewProgram } from './programs/arts'
 import { createGameOfLifeProgram } from './programs/gameoflife'
 import { createRender3DProgram } from './programs/render3d'
 import { createSnakeProgram } from './programs/snake'
 import { createSettings } from './settings'
-import type { AppContext, ConsoleColors, Program, ProgramOutput } from './types'
-
-interface RectLike {
-  left: number
-  top: number
-  width: number
-  height: number
-  right: number
-  bottom: number
-}
+import type {
+  AppContext,
+  ConsoleColors,
+  GridScreen,
+  Program,
+  ProgramOutput,
+  Row,
+  TerminalMeasure,
+} from './types'
 
 interface MainPointerEvent extends PointerEventLike {
   currentTarget: { getBoundingClientRect(): RectLike }
@@ -40,14 +40,32 @@ interface ProgramRegistry {
 
 interface AppState {
   activeProgramId: string | null
-  lastLauncherHtml: string | null
   viewportCols: number
   viewportRows: number
   charAspect: number
-  animationFrame: number
   lastTimestamp: number
-  measureSpan: HTMLSpanElement | null
   programs: Record<string, object>
+}
+
+export interface AsciiEngineOptions {
+  root: HTMLElement
+  terminal: HTMLElement
+  measureSpan: HTMLElement | null
+  onCursor: (cursor: 'default' | 'pointer') => void
+}
+
+export interface AsciiEngine {
+  resize(viewportCols: number, viewportRows: number, charAspect: number): void
+  frame(timestamp: number): void
+  keyDown(event: KeyboardEvent): void
+  pointerDown(event: PointerEvent): void
+  pointerMove(event: PointerEvent): void
+  pointerUp(event: PointerEvent): void
+  wheel(event: WheelEvent): void
+  doubleClick(event: MouseEvent): void
+  getScreen(): ProgramOutput
+  subscribe(listener: () => void): () => void
+  destroy(): void
 }
 
 interface LegacyUiState {
@@ -58,40 +76,64 @@ interface LegacyUiState {
   currentFigureId?: unknown
 }
 
-export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement): () => void {
+export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
+  const { root, terminal, measureSpan, onCursor } = options
   const registry = createProgramRegistry([
-    createRender3DProgram() as Program,
-    createGameOfLifeProgram() as Program,
+    createRender3DProgram(),
+    createGameOfLifeProgram(),
     createSnakeProgram(),
     createArtViewProgram(),
   ])
   const state = createAppState(registry.list)
+  const measure: TerminalMeasure = {
+    terminal,
+    measureSpan,
+    get contentOffsetCols() {
+      const program = getActiveProgram()
+      return program && !program.fullscreen ? CONTENT_COLS : 0
+    },
+  }
   const ctx = createAppContext()
   const settings = createSettings()
   const launcher = createLauncher()
+  const listeners = new Set<() => void>()
+  let screen: ProgramOutput = { kind: 'text', lines: [] }
+  let screenKey = ''
 
-  boot()
+  loadPersistedSettings()
+  renderScreen()
 
-  function boot() {
-    loadPersistedSettings()
-    terminal.tabIndex = 0
-    terminal.setAttribute('role', 'application')
-    terminal.setAttribute('aria-label', 'ASCII Collection')
-    terminal.addEventListener('contextmenu', preventContextMenu)
-    terminal.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('pointermove', onPointerMove)
-    window.addEventListener('pointerup', onPointerUp)
-    terminal.addEventListener('wheel', onWheel, { passive: false })
-    terminal.addEventListener('dblclick', onDoubleClick)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('resize', handleResize)
-    createMeasureNode()
-    handleResize()
-    waitForFont()
+  function notify(): void {
+    listeners.forEach((listener) => {
+      listener()
+    })
+  }
+
+  function publish(next: ProgramOutput): void {
+    const nextKey = serializeScreen(next)
+    if (nextKey === screenKey) return
+    screenKey = nextKey
+    screen = next
+    notify()
+  }
+
+  function resize(viewportCols: number, viewportRows: number, charAspect: number): void {
+    state.viewportCols = viewportCols
+    state.viewportRows = viewportRows
+    state.charAspect = charAspect
     renderScreen()
-    // eslint-disable-next-line no-restricted-syntax -- legacy rAF-цикл ASCII: миграция на CanvasHost в ROADMAP
-    state.animationFrame = requestAnimationFrame(tick)
-    terminal.focus()
+  }
+
+  function frame(timestamp: number): void {
+    const activeProgram = getActiveProgram()
+    if (!activeProgram?.tick) return
+
+    const deltaSeconds = state.lastTimestamp
+      ? Math.min(0.05, (timestamp - state.lastTimestamp) / 1000)
+      : 0.016
+    state.lastTimestamp = timestamp
+    activeProgram.tick(getProgramState(activeProgram.id), ctx, timestamp, deltaSeconds)
+    renderScreen()
   }
 
   function createAppContext(): AppContext {
@@ -113,7 +155,7 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
         return state.charAspect
       },
       get measureSpan() {
-        return state.measureSpan
+        return measureSpan
       },
       setActiveProgram(programId: string | null) {
         state.activeProgramId = programId !== null && registry.byId[programId] ? programId : null
@@ -123,7 +165,7 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
         if (!program) {
           return
         }
-        terminal.style.cursor = 'default'
+        ctx.setCursor('default')
         program.enter?.(getProgramState(programId), ctx, args)
       },
       // Выход из игры при клике по панели вкладок.
@@ -136,7 +178,6 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
       },
       returnToMenu() {
         state.activeProgramId = null
-        state.lastLauncherHtml = null
         ctx.persistUiState()
       },
       resetData,
@@ -145,118 +186,34 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
       persistConsoleSettings,
       getConsoleColors,
       applyConsoleColors,
+      setCursor: onCursor,
     }
-  }
-
-  function createMeasureNode(): void {
-    const span = document.createElement('span')
-    span.textContent = 'M'
-    span.style.position = 'absolute'
-    span.style.visibility = 'hidden'
-    span.style.pointerEvents = 'none'
-    span.style.whiteSpace = 'pre'
-    root.appendChild(span)
-    state.measureSpan = span
-    syncMeasureSpan()
-  }
-
-  function syncMeasureSpan(): void {
-    const span = state.measureSpan
-    if (!span) return
-    const style = getComputedStyle(terminal)
-    span.style.fontFamily = style.fontFamily
-    span.style.fontSize = style.fontSize
-    span.style.lineHeight = style.lineHeight
-  }
-
-  function waitForFont(): void {
-    const refresh = () => {
-      handleResize()
-    }
-    document.fonts
-      .load('16px "IBM VGA 8x16"')
-      .then(refresh)
-      .catch(() => {})
-    document.fonts.ready.then(refresh).catch(() => {})
-  }
-
-  function handleResize(): void {
-    const span = state.measureSpan
-    if (!span) {
-      return
-    }
-
-    // Шрифт терминала всегда 16px: сетка и знакоместо считаются по 8x16.
-    terminal.style.fontSize = `${String(FONT_CHAR_HEIGHT)}px`
-    terminal.style.lineHeight = `${String(FONT_CHAR_HEIGHT)}px`
-    syncMeasureSpan()
-
-    const style = getComputedStyle(terminal)
-    const charRect = span.getBoundingClientRect()
-    const rect = terminal.getBoundingClientRect()
-    const paddingX = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
-    const paddingY = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
-    const charWidth = Math.max(1, charRect.width)
-    const charHeight = Math.max(1, charRect.height)
-    const contentWidth = Math.max(0, rect.width - paddingX)
-    const contentHeight = Math.max(0, rect.height - paddingY)
-    // Минимальный размер экрана защищает обычные экраны от слишком маленького окна.
-    state.viewportCols = Math.max(52, Math.floor(contentWidth / charWidth))
-    state.viewportRows = Math.max(26, Math.floor(contentHeight / charHeight))
-    state.charAspect = charWidth / charHeight
-    state.lastLauncherHtml = null
-    renderScreen()
-  }
-
-  function tick(timestamp: number): void {
-    const deltaSeconds = state.lastTimestamp
-      ? Math.min(0.05, (timestamp - state.lastTimestamp) / 1000)
-      : 0.016
-    state.lastTimestamp = timestamp
-    const activeProgram = getActiveProgram()
-    if (activeProgram) {
-      activeProgram.tick?.(getProgramState(activeProgram.id), ctx, timestamp, deltaSeconds)
-    }
-    renderScreen()
-    // eslint-disable-next-line no-restricted-syntax -- legacy rAF-цикл ASCII: миграция на CanvasHost в ROADMAP
-    state.animationFrame = requestAnimationFrame(tick)
   }
 
   function renderScreen(): void {
     const activeProgram = getActiveProgram()
     if (!activeProgram) {
-      // Главная перерисовывается только при изменении картинки, чтобы не пересоздавать DOM каждый кадр.
-      const html = launcher.render(ctx, settings)
-      if (html !== state.lastLauncherHtml) {
-        terminal.innerHTML = html
-        state.lastLauncherHtml = html
-      }
+      publish(launcher.render(ctx, settings))
       return
     }
 
-    state.lastLauncherHtml = null
-    const output: ProgramOutput | undefined = activeProgram.render?.(
-      getProgramState(activeProgram.id),
-      ctx,
-    )
+    const output = activeProgram.render?.(getProgramState(activeProgram.id), ctx)
     if (!output) return
     if (activeProgram.fullscreen) {
-      if (output.format === 'html') {
-        terminal.innerHTML = output.content
-      } else {
-        terminal.textContent = output.content
-      }
+      publish(output)
       return
     }
 
     // Слева панель вкладок, справа вывод игры построчно.
-    const body = (
-      output.format === 'html'
-        ? output.content
-        : output.content.split('\n').map(textToHtml).join('\n')
-    ).split('\n')
+    const bodyRows: readonly Row[] =
+      output.kind === 'grid' ? output.rows : output.kind === 'text' ? textToRows(output.lines) : []
     const side = launcher.renderSidebar(ctx)
-    terminal.innerHTML = side.map((row, index) => row + (body[index] || '')).join('\n')
+    const rows: Row[] = side.map((row, index) => {
+      const bodyRow = bodyRows[index]
+      return bodyRow ? concatRows(row, bodyRow) : row
+    })
+    const next: GridScreen = { kind: 'grid', rows }
+    publish(next)
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -272,7 +229,6 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
   }
 
   function onPointerDown(event: PointerEvent): void {
-    terminal.focus()
     const activeProgram = getActiveProgram()
     if (!activeProgram) {
       launcher.onPointerDown(ctx, withTerminalTarget(event), settings)
@@ -281,11 +237,11 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
     }
 
     if (!activeProgram.fullscreen && event.button === 0) {
-      const tab = launcher.hitSidebar(ctx, event)
+      const tab = launcher.hitSidebar(ctx, withTerminalTarget(event))
       if (tab >= 0) {
         ctx.leaveProgram()
         launcher.openTab(ctx, tab)
-        terminal.style.cursor = 'default'
+        ctx.setCursor('default')
         renderScreen()
         return
       }
@@ -311,8 +267,8 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
       return
     }
 
-    if (!activeProgram.fullscreen && launcher.hitSidebar(ctx, event) >= 0) {
-      terminal.style.cursor = 'pointer'
+    if (!activeProgram.fullscreen && launcher.hitSidebar(ctx, withTerminalTarget(event)) >= 0) {
+      ctx.setCursor('pointer')
       return
     }
 
@@ -359,7 +315,7 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
   // Область, на которую опираются игры (дуга вращения): при запущенной игре это правая часть терминала.
   function getTargetRect(): RectLike {
     const rect = terminal.getBoundingClientRect()
-    const offset = (state.measureSpan?.getBoundingClientRect().width ?? 0) * ctx.contentOffsetCols
+    const offset = (measure.measureSpan?.getBoundingClientRect().width ?? 0) * ctx.contentOffsetCols
     return {
       left: rect.left + offset,
       top: rect.top,
@@ -383,10 +339,6 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
       },
       target,
     }
-  }
-
-  function preventContextMenu(event: Event): void {
-    event.preventDefault()
   }
 
   function getActiveProgram(): Program | null {
@@ -561,29 +513,36 @@ export function mountAsciiCollection(root: HTMLElement, terminal: HTMLPreElement
 
     return {
       activeProgramId: null,
-      lastLauncherHtml: null,
       viewportCols: 120,
       viewportRows: 44,
       charAspect: 0.5,
-      animationFrame: 0,
       lastTimestamp: 0,
-      measureSpan: null,
       programs: programStates,
     }
   }
 
-  return function destroy(): void {
-    cancelAnimationFrame(state.animationFrame)
-    window.removeEventListener('pointermove', onPointerMove)
-    window.removeEventListener('pointerup', onPointerUp)
-    window.removeEventListener('keydown', onKeyDown)
-    window.removeEventListener('resize', handleResize)
-    terminal.removeEventListener('contextmenu', preventContextMenu)
-    terminal.removeEventListener('pointerdown', onPointerDown)
-    terminal.removeEventListener('wheel', onWheel)
-    terminal.removeEventListener('dblclick', onDoubleClick)
-    if (state.measureSpan) {
-      state.measureSpan.remove()
-    }
+  return {
+    resize,
+    frame,
+    keyDown: onKeyDown,
+    pointerDown: onPointerDown,
+    pointerMove: onPointerMove,
+    pointerUp: onPointerUp,
+    wheel: onWheel,
+    doubleClick: onDoubleClick,
+    getScreen: () => screen,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    destroy() {
+      listeners.clear()
+    },
   }
+}
+
+function serializeScreen(screen: ProgramOutput): string {
+  return JSON.stringify(screen)
 }

@@ -1,4 +1,13 @@
-import type { ComposedView, Hit, Mark, StorageLike, TerminalMeasure, ViewBlock } from './types'
+import type {
+  ComposedView,
+  Hit,
+  Mark,
+  Row,
+  Segment,
+  StorageLike,
+  TerminalMeasure,
+  ViewBlock,
+} from './types'
 
 // Общие константы, работа с localStorage, текстовые утилиты и псевдографика окон.
 
@@ -129,10 +138,6 @@ export function insetTextLines(lines: readonly string[], topInset = 0, leftInset
   })
 
   return insetLines
-}
-
-export function escapeHtml(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 // Клетка терминала (col, row) под указателем.
@@ -491,47 +496,70 @@ export function bannerItem(banner: readonly string[], selected: boolean, minWidt
   return [`█${'▀'.repeat(width - 2)}█`, ...inner.map((line) => `█ ${line} █`), '▀'.repeat(width)]
 }
 
-// ---------- cell-exact html ----------
+// ---------- structured rows ----------
 // Символы, которые есть в VGA-шрифте (кодовая страница 437). Любой другой символ
 // (например ¦ — ‾ в артах) браузер рисует запасным шрифтом, а у него другая ширина
 // знакоместа, поэтому строка получается чуть шире или уже и правая граница "уезжает"
-// на долю символа. Такие символы оборачиваются в span.cw фиксированной ширины 1ch.
+// на долю символа. Такие символы помечаются cw и рендерятся шириной 1ch.
 const CP437_HIGH =
   'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0'
 const VGA_SAFE = new Set(Array.from(CP437_HIGH))
 
-export function cellHtml(char: string): string {
-  if (char === '&') {
-    return '&amp;'
-  }
-  if (char === '<') {
-    return '&lt;'
-  }
-  if (char === '>') {
-    return '&gt;'
-  }
-  if ((char.codePointAt(0) ?? 0) < 127 || VGA_SAFE.has(char)) {
-    return char
-  }
-  return `<span class="cw">${char}</span>`
+function isVgaSafe(char: string): boolean {
+  return (char.codePointAt(0) ?? 0) < 127 || VGA_SAFE.has(char)
 }
 
-// chars - массив отдельных символов (по одному на знакоместо).
-export function cellsToHtml(chars: readonly string[]): string {
-  return chars.map(cellHtml).join('')
+function appendChars(segments: Segment[], chars: readonly string[], mark?: Mark): void {
+  let plain = ''
+
+  const flushPlain = (): void => {
+    if (!plain) return
+    segments.push({ text: plain, cls: mark?.cls, style: mark?.style })
+    plain = ''
+  }
+
+  chars.forEach((char) => {
+    if (isVgaSafe(char)) {
+      plain += char
+      return
+    }
+    flushPlain()
+    segments.push({ text: char, cls: mark?.cls, cw: true, style: mark?.style })
+  })
+
+  flushPlain()
 }
 
-export function textToHtml(text: string): string {
-  return cellsToHtml(Array.from(text))
+function buildRow(line: string, marks: readonly Mark[]): Row {
+  const chars = Array.from(line)
+  if (!marks.length) {
+    const segments: Segment[] = []
+    appendChars(segments, chars)
+    return { segments }
+  }
+
+  marks.forEach((mark) => {
+    while (chars.length < mark.to) chars.push(' ')
+  })
+
+  const segments: Segment[] = []
+  let pos = 0
+  ;[...marks]
+    .sort((a, b) => a.from - b.from)
+    .forEach((mark) => {
+      const from = Math.max(pos, Math.max(0, mark.from))
+      const to = Math.min(mark.to, chars.length)
+      if (to <= from) return
+      appendChars(segments, chars.slice(pos, from))
+      appendChars(segments, chars.slice(from, to), mark)
+      pos = to
+    })
+  appendChars(segments, chars.slice(pos))
+  return { segments }
 }
 
-// ---------- char rows with marks ----------
-// rows - массив массивов символов (по одному на знакоместо), marks - плоский список
-// { row, from, to, cls?, style? }. Отмеченный участок оборачивается в span.
-export function charRowsToHtml(
-  rows: readonly (readonly string[])[],
-  marks: readonly Mark[] = [],
-): string {
+/** Строки канваса + marks -> сегменты для React. Без HTML и без dangerouslySetInnerHTML. */
+export function buildRows(lines: readonly string[], marks: readonly Mark[] = []): Row[] {
   const byRow = new Map<number, Mark[]>()
   marks.forEach((mark) => {
     const rowMarks = byRow.get(mark.row)
@@ -542,44 +570,19 @@ export function charRowsToHtml(
     }
   })
 
-  return rows
-    .map((source, index) => {
-      const rowMarks = byRow.get(index)
-      if (!rowMarks) {
-        return cellsToHtml(source)
-      }
-
-      const row = source.slice()
-      rowMarks.forEach((mark) => {
-        while (row.length < mark.to) {
-          row.push(' ')
-        }
-      })
-
-      let out = ''
-      let pos = 0
-      ;[...rowMarks]
-        .sort((a, b) => a.from - b.from)
-        .forEach((mark) => {
-          const from = Math.max(pos, Math.max(0, mark.from))
-          const to = Math.min(mark.to, row.length)
-          if (to <= from) {
-            return
-          }
-          const attrs = `${mark.cls ? ` class="${mark.cls}"` : ''}${mark.style ? ` style="${mark.style}"` : ''}`
-          out += `${cellsToHtml(row.slice(pos, from))}<span${attrs}>${cellsToHtml(row.slice(from, to))}</span>`
-          pos = to
-        })
-      return out + cellsToHtml(row.slice(pos))
-    })
-    .join('\n')
+  return lines.map((line, index) => buildRow(line, byRow.get(index) ?? []))
 }
 
-export function rowsToHtml(lines: readonly string[], marks: readonly Mark[] = []): string {
-  return charRowsToHtml(
-    lines.map((line) => Array.from(line)),
-    marks,
-  )
+export function textToRows(lines: readonly string[]): Row[] {
+  return buildRows(lines)
+}
+
+export function emptyRow(): Row {
+  return { segments: [] }
+}
+
+export function concatRows(left: Row, right: Row): Row {
+  return { segments: [...left.segments, ...right.segments] }
 }
 
 // ---------- hints and views ----------

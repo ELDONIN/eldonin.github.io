@@ -7,7 +7,7 @@ import {
   readStorageJson,
   removeStorageKey,
   stepIndex,
-  textToHtml,
+  buildRows,
   writeStorageJson,
 } from './core'
 import type { StorageLike } from './types'
@@ -37,9 +37,16 @@ class MemoryStorage implements StorageLike {
 }
 
 describe('core: текст и псевдографика', () => {
-  it('экранирует HTML и оборачивает небезопасные символы VGA-шрифта', () => {
-    expect(textToHtml('a<b&c')).toBe('a&lt;b&amp;c')
-    expect(textToHtml('█')).toBe('█')
+  it('собирает сегменты строки и помечает символы вне VGA-шрифта', () => {
+    const plain = buildRows(['a<b&c'])[0]
+    expect(plain?.segments.map((segment) => segment.text).join('')).toBe('a<b&c')
+
+    const marked = buildRows(['a¦b'], [{ row: 0, from: 1, to: 2, cls: 'hl' }])[0]
+    expect(marked?.segments).toEqual([
+      { text: 'a', cls: undefined, style: undefined },
+      { text: '¦', cls: 'hl', cw: true, style: undefined },
+      { text: 'b', cls: undefined, style: undefined },
+    ])
   })
 
   it('собирает подсказки и шагает по кругу', () => {

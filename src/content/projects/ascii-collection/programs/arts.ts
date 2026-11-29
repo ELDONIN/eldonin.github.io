@@ -1,5 +1,5 @@
 import type { AsciiArt } from '../ascii-arts'
-import { centerText, textToHtml } from '../core'
+import { buildRows } from '../core'
 import type { AppContext, Program, ProgramOutput } from '../types'
 
 // Полноэкранный просмотр одного арта. Открывается кликом по арту на вкладке ARTS.
@@ -12,7 +12,6 @@ const FOOTER_ROWS = 4
 const GAP_ROWS = 1
 const SIDE_MARGIN = 2
 const HINT = 'ESC - Exit    ARROWS - Previous, next'
-const ROW_PX = 16
 // Единственное место с крупным шрифтом: сам арт рисуется вдвое крупнее (32px вместо 16px).
 const ART_SCALE = 2
 
@@ -50,14 +49,10 @@ function enter(programState: ArtViewState, ctx: AppContext, args: readonly unkno
   ctx.setActiveProgram('artview')
 }
 
-function div(style: string, html: string): string {
-  return `<div style="${style}">${html}</div>`
-}
-
 function render(programState: ArtViewState, ctx: AppContext): ProgramOutput {
   const art = programState.arts[programState.index]
   if (!art) {
-    return { format: 'text', content: '' }
+    return { kind: 'text', lines: [] }
   }
 
   const cols = ctx.viewportCols
@@ -66,31 +61,20 @@ function render(programState: ArtViewState, ctx: AppContext): ProgramOutput {
   // Арт вдвое крупнее, если помещается по ширине и высоте, иначе обычного размера.
   const availRows = Math.max(1, rows - FOOTER_ROWS - GAP_ROWS)
   const big = art.width * ART_SCALE + SIDE_MARGIN * 2 <= cols && art.height * ART_SCALE <= availRows
-  const scale = big ? ART_SCALE : 1
+  const scale: 1 | 2 = big ? 2 : 1
   const artCols = art.width * scale
   const artRows = art.height * scale
   const top = Math.max(0, Math.floor((availRows - artRows) / 2))
   const left = Math.max(0, Math.floor((cols - artCols) / 2))
 
-  const body = art.lines.map(textToHtml).join('\n')
-  const artStyle = big
-    ? `font-size:${String(ROW_PX * ART_SCALE)}px;line-height:${String(ROW_PX * ART_SCALE)}px;padding-left:${String(left / ART_SCALE)}ch;height:${String(artRows * ROW_PX)}px`
-    : `padding-left:${String(left)}ch;height:${String(artRows * ROW_PX)}px`
-
-  const footerTop = Math.max(0, rows - FOOTER_ROWS)
-  const used = top + artRows
-  const footer = [art.caption, '', HINT].map((text) =>
-    div(`height:${String(ROW_PX)}px`, textToHtml(centerText(text, cols))),
-  )
-
-  const content = [
-    div(`height:${String(top * ROW_PX)}px`, ''),
-    div(artStyle, body),
-    div(`height:${String(Math.max(0, footerTop - used) * ROW_PX)}px`, ''),
-    ...footer,
-  ].join('')
-
-  return { format: 'html', content }
+  return {
+    kind: 'art',
+    rows: buildRows(art.lines),
+    scale,
+    topRows: top,
+    leftCols: big ? Math.floor(left / ART_SCALE) : left,
+    footer: [art.caption, '', HINT],
+  }
 }
 
 function onKeyDown(programState: ArtViewState, ctx: AppContext, event: KeyboardEvent): void {

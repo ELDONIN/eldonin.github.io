@@ -15,7 +15,6 @@
 
 ## Технический долг
 
-- Полная типизация оставшихся legacy-портов: `// @ts-nocheck` в `ascii-collection/programs/gameoflife.ts`, `ascii-collection/programs/render3d.ts` и `imposing-clocks/clock.ts`. Оболочка ASCII (`core`, `settings`, `launcher`, `main`, `types`, панели `arts`/`color`/`reset`, `snake`) уже типизирована; blanket-`eslint-disable` убран, разрешён только точечный список `no-unsafe-*` с причиной.
 - Turbopack и `?raw`: импорт `ascii-arts.txt?raw` держится на webpack-правиле в `next.config.ts`. При переходе на Turbopack — `raw-loader` через `turbopack.rules` либо перенос артов в модуль.
 
 ## Возможно

@@ -3,10 +3,11 @@ import {
   UI_INSET_LEFT,
   UI_INSET_TOP,
   buildHintTable,
+  buildRows,
   centerText,
   fieldBorder,
 } from '../core'
-import type { AppContext, Program, ProgramOutput } from '../types'
+import type { AppContext, Mark, Program, ProgramOutput } from '../types'
 
 type Direction = 'up' | 'down' | 'left' | 'right'
 
@@ -175,6 +176,7 @@ function render(programState: SnakeState, ctx: AppContext): ProgramOutput {
     ]),
   )
   const border = fieldBorder(programState.cols)
+  const marks: Mark[] = []
 
   for (let index = 0; index < topInset; index += 1) {
     lines.push('')
@@ -195,7 +197,7 @@ function render(programState: SnakeState, ctx: AppContext): ProgramOutput {
     let line = `${boardPadding}${border.side}`
     for (let col = 0; col < programState.cols; col += 1) {
       if (message && row === messageRow && col === messageStart) {
-        line += `<span class="hl">${message}</span>`
+        line += message
         col += message.length - 1
         continue
       }
@@ -208,8 +210,12 @@ function render(programState: SnakeState, ctx: AppContext): ProgramOutput {
         line += ' '
       }
     }
-    line += border.side
-    lines.push(line)
+    const rowIndex = lines.length
+    lines.push(`${line}${border.side}`)
+    if (message && row === messageRow) {
+      const from = boardPadding.length + 1 + messageStart
+      marks.push({ row: rowIndex, from, to: from + message.length, cls: 'hl' })
+    }
   }
   lines.push(`${boardPadding}${border.bottom}`)
   lines.push('')
@@ -217,7 +223,7 @@ function render(programState: SnakeState, ctx: AppContext): ProgramOutput {
     lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
   })
 
-  return { format: 'html', content: lines.join('\n') }
+  return { kind: 'grid', rows: buildRows(lines, marks) }
 }
 
 function tick(programState: SnakeState, ctx: AppContext, timestamp: number): void {

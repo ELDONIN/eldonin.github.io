@@ -69,7 +69,7 @@ Gnozila/
     │   ├── ArticleBody.tsx        # рендер статьи
     │   ├── Project.tsx / ProjectView.tsx / WidgetView.tsx
     │   ├── articles/<slug>.md     # статьи (Markdown, vault Obsidian)
-    │   ├── projects/<slug>/       # код проектов
+    │   ├── projects/<slug>/       # код проектов (React + lib/ + ui/)
     │   └── widgets/<slug>/        # код виджетов статей
     ├── features/                  # переиспользуемая функциональность
     │   ├── collection/            # теги, фильтрация, списки, SplitLayout
@@ -78,7 +78,7 @@ Gnozila/
     └── shared/                    # общее (не знает про верхние слои)
         ├── config/site.ts         # SITE_URL, SITE_NAME, SITE_YEAR
         ├── config/logo.ts         # геометрия логотипа (шапка = favicon)
-        ├── lib/host/              # useElementSize, useActive, size, palette (токены темы)
+        ├── lib/host/              # useElementSize, useActive, useAnimationFrame, useNow, useVisible, size, palette
         ├── lib/cx.ts              # склейка className
         ├── lib/theme.ts           # тема: init-скрипт, toggleTheme
         ├── lib/seo.ts             # pageMetadata, canonical

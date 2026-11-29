@@ -25,6 +25,7 @@ function createContext(): AppContext {
     persistConsoleSettings() {},
     getConsoleColors: () => ({ text: '#ffffff', background: '#000000' }),
     applyConsoleColors() {},
+    setCursor() {},
   }
 }
 
@@ -51,5 +52,28 @@ describe('settings: список разделов', () => {
 
   it('wantsText ложно в списке разделов', () => {
     expect(createSettings().wantsText()).toBe(false)
+  })
+
+  it('сохраняет hover в списке разделов после возврата из панели', () => {
+    const settings = createSettings()
+    const ctx = createContext()
+    settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    settings.setOrigin(0, 0)
+
+    expect(settings.pointerMove(ctx, { row: 3, col: 2 })).toBe(true)
+    const hovered = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    expect(hovered.marks.some((mark) => mark.row === 3)).toBe(true)
+
+    settings.onKeyDown(ctx, key('ArrowDown'))
+    settings.onKeyDown(ctx, key('Enter'))
+    settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    settings.close()
+
+    const sections = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    settings.setOrigin(0, 0)
+    expect(settings.pointerMove(ctx, { row: 3, col: 2 })).toBe(true)
+    const afterReturn = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    expect(afterReturn.marks.some((mark) => mark.row === 3)).toBe(true)
+    expect(sections.lines.join('\n')).toContain('Color change')
   })
 })

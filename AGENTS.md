@@ -8,7 +8,7 @@
 - Единственная команда проверки — `pnpm check` (format:check + lint + typecheck + build + test). Перед завершением любой правки запускай её и добивайся нуля ошибок. Отдельных скриптов-проверок не создавай.
 - Не меняй `slug` существующих проектов/статей/виджетов после публикации — ломаются URL и ссылки.
 - Медиа статей — только в `public/media_articles/`, имена `^[a-z0-9][a-z0-9._-]*$`. Поддерживаемые расширения: png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf; прочее — ошибка сборки.
-- Legacy-порты на vanilla JS (`src/content/projects/ascii-collection/programs/gameoflife.ts`, `src/content/projects/ascii-collection/programs/render3d.ts`, `src/content/projects/imposing-clocks/clock.ts`) допускают `// @ts-nocheck` и точечный список `@typescript-eslint/no-unsafe-*` с причиной. Остальная оболочка ASCII (`types.ts`, `core.ts`, `settings.ts`, `launcher.ts`, `main.ts`, `programs/arts.ts`, `programs/color.ts`, `programs/reset.ts`, `programs/snake.ts`) типизирована. Blanket `/* eslint-disable */` запрещён; полная типизация — в `docs/ROADMAP.md`.
+- Legacy-портов на vanilla JS в проектах нет: `// @ts-nocheck`, `@typescript-eslint/no-unsafe-*` и blanket `/* eslint-disable */` запрещены. ASCII-коллекция — типизированный движок (`engine.ts`, `types.ts`, `core.ts`) + React-хост и структурный рендер (`index.tsx`, `ui/TerminalView.tsx`); часы — React-компоненты (`ui/`) и чистые модули (`lib/`).
 
 ## Архитектура (слои импортов)
 
@@ -25,7 +25,7 @@ app → content → features → shared
 ## Контент
 
 - **Статья** — Markdown в `src/content/articles/<slug>.md`. Запрещено: frontmatter, `#` (h1), HTML, `[[wikilinks]]`. Медиа — `/media_articles/<имя>`. Встраивание проекта/виджета — ` ```project slug=<slug> height=<px> `.
-- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Legacy-проект перед встраиванием переписывается на React; iframe не используется.
+- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`, `useAnimationFrame`, `useNow`, `useVisible`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером. Legacy-проект перед встраиванием переписывается на React; iframe не используется.
 - **Клавиатура проектов.** Проект выбирается мышью в левой колонке, фокус на его область не требуется. Canvas/terminal/gallery-проекты используют глобальные `window`-слушатели с обязательным cleanup; не менять на scoped-подход без обновления `docs/REQUIREMENTS.md`/`docs/IMPLEMENTATION.md` и явного решения. Исключения — формы, кнопки и `spoc-emulator` (проверка фокуса внутри экрана).
 - **Виджет статьи** — `src/content/widgets/<slug>/index.tsx` (клиентский компонент; в реестре только `slug` и `load`, без меты). Встраивается блоком ` ```project `, в Playground не попадает.
 

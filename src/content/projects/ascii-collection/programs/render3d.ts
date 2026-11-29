@@ -1,6 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions, @typescript-eslint/restrict-plus-operands, @typescript-eslint/ban-ts-comment -- legacy-порт на vanilla JS: типы появятся при портировании (docs/ROADMAP.md) */
-
-// @ts-nocheck
+// Типизированный порт: 3D-математика, меши и растеризация в ASCII.
 import {
   AUTO_RESUME_MS,
   BANNERS,
@@ -10,55 +8,158 @@ import {
   SLIDER_EMPTY,
   SLIDER_FILL,
   buildHintTable,
+  buildRows,
   buildTable,
   centerText,
   composeView,
   fieldBorder,
   getTerminalCell,
-  rowsToHtml,
   stepIndex,
   windowBox,
 } from '../core'
+import type {
+  AppContext,
+  GridScreen,
+  Mark,
+  PointerEventLike,
+  Program,
+  ProgramOutput,
+} from '../types'
 
 // ---------- 3D math ----------
-function dotVec3(a, b) {
+export type Vec3 = [number, number, number]
+export type Quat = [number, number, number, number]
+export type Face = [number, number, number]
+
+interface Mesh {
+  vertices: Vec3[]
+  faces: Face[]
+  doubleSided?: boolean
+}
+
+interface ProjectedPoint {
+  x: number
+  y: number
+  depth: number
+}
+
+interface SamplePoint {
+  point: Vec3
+  normal: Vec3
+  projected: ProjectedPoint
+  brightness: number
+}
+
+interface FrameBuffer {
+  width: number
+  height: number
+  chars: string[]
+  depth: number[]
+  lines: string[]
+}
+
+interface RangeSlider {
+  id: string
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+}
+
+type FigureId =
+  'sphere' | 'torus' | 'mobius_strip' | 'cube' | 'octahedron' | 'icosahedron' | 'star_polyhedron'
+
+type FigureCategory = 'polygon' | 'parametric'
+
+interface FigureDefinition {
+  id: FigureId
+  label: string
+  category: FigureCategory
+  sliders: RangeSlider[]
+}
+
+interface Render3DState {
+  mode: 'menu' | 'render'
+  figures: FigureDefinition[]
+  menuIndex: number
+  menuHover: number
+  menuKbd: boolean
+  menuHits: { row: number; from: number; to: number; index: number }[]
+  helpVisible: boolean
+  sliderIndex: number
+  settingsVisible: boolean
+  currentFigureId: FigureId | null
+  renderCols: number
+  renderRows: number
+  charAspect: number
+  userQuat: Quat
+  autoQuat: Quat
+  panX: number
+  panY: number
+  zoom: number
+  userInteracting: boolean
+  dragging: 'rotate' | 'pan' | null
+  dragVector: Vec3 | null
+  lastPointerX: number
+  lastPointerY: number
+  autoRotateEnabled: boolean
+  autoRotateResumeAt: number
+}
+
+interface ImplicitSurfaceOptions {
+  distanceEstimator: (point: Vec3) => number
+  maxSteps: number
+  surfaceEpsilon: number
+  normalDelta: number
+  stepScale: number
+  getBrightness: (sample: {
+    localPoint: Vec3
+    localNormal: Vec3
+    worldNormal: Vec3
+    rayDirection: Vec3
+    distance: number
+  }) => number
+}
+
+function dotVec3(a: Vec3, b: Vec3): number {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-function crossVec3(a, b) {
+export function crossVec3(a: Vec3, b: Vec3): Vec3 {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-function normalizeVec3(v) {
+export function normalizeVec3(v: Vec3): Vec3 {
   const length = Math.hypot(v[0], v[1], v[2]) || 1
   return [v[0] / length, v[1] / length, v[2] / length]
 }
 
-function scaleVec3(v, scalar) {
+export function scaleVec3(v: Vec3, scalar: number): Vec3 {
   return [v[0] * scalar, v[1] * scalar, v[2] * scalar]
 }
 
-function subVec3(a, b) {
+export function subVec3(a: Vec3, b: Vec3): Vec3 {
   return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-function addVec3(a, b) {
+export function addVec3(a: Vec3, b: Vec3): Vec3 {
   return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-function clamp(min, max, value) {
+export function clamp(min: number, max: number, value: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
-function formatSigned(value) {
+function formatSigned(value: number): string {
   return `${value >= 0 ? '+' : ''}${value.toFixed(2)}`
 }
 
-function quatIdentity() {
+function quatIdentity(): Quat {
   return [0, 0, 0, 1]
 }
 
-function quatMultiply(a, b) {
+export function quatMultiply(a: Quat, b: Quat): Quat {
   return [
     a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
     a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
@@ -67,19 +168,19 @@ function quatMultiply(a, b) {
   ]
 }
 
-function quatNormalize(q) {
+export function quatNormalize(q: Quat): Quat {
   const length = Math.hypot(q[0], q[1], q[2], q[3]) || 1
   return [q[0] / length, q[1] / length, q[2] / length, q[3] / length]
 }
 
-function quatFromAxisAngle(axis, angle) {
+export function quatFromAxisAngle(axis: Vec3, angle: number): Quat {
   const unit = normalizeVec3(axis)
   const half = angle * 0.5
   const sinHalf = Math.sin(half)
   return quatNormalize([unit[0] * sinHalf, unit[1] * sinHalf, unit[2] * sinHalf, Math.cos(half)])
 }
 
-function quatFromVectors(from, to) {
+export function quatFromVectors(from: Vec3, to: Vec3): Quat {
   const a = normalizeVec3(from)
   const b = normalizeVec3(to)
   const dot = clamp(-1, 1, dotVec3(a, b))
@@ -95,7 +196,7 @@ function quatFromVectors(from, to) {
   return quatNormalize([cross[0], cross[1], cross[2], 1 + dot])
 }
 
-function quatRotateVec3(q, v) {
+export function quatRotateVec3(q: Quat, v: Vec3): Vec3 {
   const x = v[0]
   const y = v[1]
   const z = v[2]
@@ -117,11 +218,18 @@ function quatRotateVec3(q, v) {
 }
 
 // ---------- figure definitions ----------
-function createRangeSlider(id, label, min, max, step, value) {
+function createRangeSlider(
+  id: string,
+  label: string,
+  min: number,
+  max: number,
+  step: number,
+  value: number,
+): RangeSlider {
   return { id, label, min, max, step, value }
 }
 
-function createLightingSliders(ambient) {
+function createLightingSliders(ambient: number): RangeSlider[] {
   return [
     createRangeSlider('light_yaw', 'l_yaw', 0, 360, 5, 40),
     createRangeSlider('light_pitch', 'l_pit', -90, 90, 5, 40),
@@ -129,17 +237,22 @@ function createLightingSliders(ambient) {
   ]
 }
 
-function createFigureDefinition(id, label, category, sliders) {
+function createFigureDefinition(
+  id: FigureId,
+  label: string,
+  category: FigureCategory,
+  sliders: RangeSlider[],
+): FigureDefinition {
   return { id, label, category, sliders }
 }
 
-const RENDER_CATEGORIES = [
+const RENDER_CATEGORIES: readonly { id: FigureCategory; title: string }[] = [
   // Слева полигональные, справа параметрические.
   { id: 'polygon', title: 'Polygonal' },
   { id: 'parametric', title: 'Parametric' },
 ]
 
-const figureTemplates = [
+const figureTemplates: [FigureDefinition, ...FigureDefinition[]] = [
   createFigureDefinition('sphere', 'SPHERE', 'parametric', [
     createRangeSlider('size', 'size', 0.5, 5.0, 0.1, 2.5),
     createRangeSlider('speed', 'speed', 0.0, 2.0, 0.1, 0.25),
@@ -185,7 +298,7 @@ const figureTemplates = [
 ]
 
 // ---------- polygon meshes ----------
-function getMeshCentroid(vertices) {
+function getMeshCentroid(vertices: Vec3[]): Vec3 {
   if (vertices.length === 0) {
     return [0, 0, 0]
   }
@@ -194,12 +307,13 @@ function getMeshCentroid(vertices) {
   return scaleVec3(sum, 1 / vertices.length)
 }
 
-function orientMeshFacesOutward(mesh) {
+function orientMeshFacesOutward(mesh: Mesh): Mesh {
   const reference = getMeshCentroid(mesh.vertices)
-  const faces = mesh.faces.map((face) => {
+  const faces: Face[] = mesh.faces.map((face): Face => {
     const a = mesh.vertices[face[0]]
     const b = mesh.vertices[face[1]]
     const c = mesh.vertices[face[2]]
+    if (!a || !b || !c) return face
     const normal = crossVec3(subVec3(b, a), subVec3(c, a))
     const center = scaleVec3(addVec3(addVec3(a, b), c), 1 / 3)
     const direction = subVec3(center, reference)
@@ -209,8 +323,8 @@ function orientMeshFacesOutward(mesh) {
   return { ...mesh, faces }
 }
 
-function createCubeMesh() {
-  const vertices = [
+function createCubeMesh(): Mesh {
+  const vertices: Vec3[] = [
     [-1, -1, -1],
     [1, -1, -1],
     [1, 1, -1],
@@ -221,7 +335,7 @@ function createCubeMesh() {
     [-1, 1, 1],
   ]
 
-  const faces = [
+  const faces: Face[] = [
     [0, 2, 1],
     [0, 3, 2],
     [4, 5, 6],
@@ -239,8 +353,8 @@ function createCubeMesh() {
   return orientMeshFacesOutward({ vertices, faces })
 }
 
-function createOctahedronMesh() {
-  const vertices = [
+function createOctahedronMesh(): Mesh {
+  const vertices: Vec3[] = [
     [1, 0, 0],
     [-1, 0, 0],
     [0, 1, 0],
@@ -249,7 +363,7 @@ function createOctahedronMesh() {
     [0, 0, -1],
   ]
 
-  const faces = [
+  const faces: Face[] = [
     [0, 2, 4],
     [4, 2, 1],
     [1, 2, 5],
@@ -263,11 +377,11 @@ function createOctahedronMesh() {
   return { vertices, faces }
 }
 
-function createSphereMesh() {
+function createSphereMesh(): Mesh {
   const latSteps = 18
   const lonSteps = 28
-  const vertices = []
-  const faces = []
+  const vertices: Vec3[] = []
+  const faces: Face[] = []
 
   for (let lat = 0; lat <= latSteps; lat += 1) {
     const theta = (lat / latSteps) * Math.PI
@@ -300,11 +414,11 @@ function createSphereMesh() {
   return orientMeshFacesOutward({ vertices, faces })
 }
 
-function createMobiusStripMesh() {
+function createMobiusStripMesh(): Mesh {
   const uSteps = 52
   const vSteps = 12
-  const vertices = []
-  const faces = []
+  const vertices: Vec3[] = []
+  const faces: Face[] = []
 
   for (let uIndex = 0; uIndex < uSteps; uIndex += 1) {
     const u = (uIndex / uSteps) * Math.PI * 2
@@ -336,8 +450,8 @@ function createMobiusStripMesh() {
   return { vertices, faces, doubleSided: true }
 }
 
-function createStarPolyhedronMesh() {
-  const vertices = [
+function createStarPolyhedronMesh(): Mesh {
+  const vertices: Vec3[] = [
     [0, 0, 1.7],
     [0, 0, -1.7],
     [1.7, 0, 0],
@@ -354,7 +468,7 @@ function createStarPolyhedronMesh() {
     [-0.55, -0.55, -0.55],
   ]
 
-  const faces = [
+  const faces: Face[] = [
     [0, 6, 8],
     [0, 8, 12],
     [0, 12, 10],
@@ -384,24 +498,26 @@ function createStarPolyhedronMesh() {
   return orientMeshFacesOutward({ vertices, faces })
 }
 
-function createIcosahedronMesh() {
+function createIcosahedronMesh(): Mesh {
   const phi = (1 + Math.sqrt(5)) * 0.5
-  const vertices = [
-    [-1, phi, 0],
-    [1, phi, 0],
-    [-1, -phi, 0],
-    [1, -phi, 0],
-    [0, -1, phi],
-    [0, 1, phi],
-    [0, -1, -phi],
-    [0, 1, -phi],
-    [phi, 0, -1],
-    [phi, 0, 1],
-    [-phi, 0, -1],
-    [-phi, 0, 1],
-  ].map(normalizeVec3)
+  const vertices: Vec3[] = (
+    [
+      [-1, phi, 0],
+      [1, phi, 0],
+      [-1, -phi, 0],
+      [1, -phi, 0],
+      [0, -1, phi],
+      [0, 1, phi],
+      [0, -1, -phi],
+      [0, 1, -phi],
+      [phi, 0, -1],
+      [phi, 0, 1],
+      [-phi, 0, -1],
+      [-phi, 0, 1],
+    ] as Vec3[]
+  ).map(normalizeVec3)
 
-  const faces = [
+  const faces: Face[] = [
     [0, 11, 5],
     [0, 5, 1],
     [0, 1, 7],
@@ -427,7 +543,7 @@ function createIcosahedronMesh() {
   return orientMeshFacesOutward({ vertices, faces })
 }
 
-const meshLibrary = {
+const meshLibrary: Partial<Record<FigureId, Mesh>> = {
   cube: createCubeMesh(),
   octahedron: createOctahedronMesh(),
   sphere: createSphereMesh(),
@@ -437,20 +553,21 @@ const meshLibrary = {
 }
 
 // ---------- program ----------
-const figureRenderers = {
+const figureRenderers: Partial<
+  Record<FigureId, (state: Render3DState, frame: FrameBuffer) => void>
+> = {
   sphere: renderSphere,
   mobius_strip: renderMobiusStrip,
   torus: renderTorus,
 }
 
-export function createRender3DProgram() {
+export function createRender3DProgram(): Program<Render3DState> {
   return {
     id: 'render3d',
     label: 'Render 3D',
     createState,
     restoreState,
     serializeState,
-    getHelpLines,
     enter,
     leave,
     render,
@@ -464,7 +581,7 @@ export function createRender3DProgram() {
   }
 }
 
-function createState() {
+function createState(): Render3DState {
   return {
     mode: 'menu',
     figures: cloneFigures(),
@@ -494,30 +611,33 @@ function createState() {
   }
 }
 
-function restoreState(savedState, options = {}) {
+function restoreState(savedState: unknown, legacy?: unknown): Render3DState {
   const state = createState()
-  if (savedState && typeof savedState === 'object') {
-    state.mode = savedState.mode === 'render' ? 'render' : 'menu'
-    state.menuIndex =
-      typeof savedState.menuIndex === 'number' ? Math.floor(savedState.menuIndex) : 0
-    state.helpVisible = Boolean(savedState.helpVisible)
-    state.sliderIndex =
-      typeof savedState.sliderIndex === 'number' ? Math.floor(savedState.sliderIndex) : 0
-    state.settingsVisible = Boolean(savedState.settingsVisible)
-    state.currentFigureId =
-      typeof savedState.currentFigureId === 'string' ? savedState.currentFigureId : null
-    state.userQuat = normalizeSavedQuat(savedState.userQuat)
-    state.autoQuat = normalizeSavedQuat(savedState.autoQuat)
-    state.panX = typeof savedState.panX === 'number' ? savedState.panX : DEFAULT_VIEW_STATE.panX
-    state.panY = typeof savedState.panY === 'number' ? savedState.panY : DEFAULT_VIEW_STATE.panY
+  const options =
+    typeof legacy === 'object' && legacy !== null
+      ? (legacy as { legacyFigureSettings?: unknown })
+      : {}
+  const saved =
+    typeof savedState === 'object' && savedState !== null
+      ? (savedState as Record<string, unknown>)
+      : null
+  if (saved) {
+    state.mode = saved.mode === 'render' ? 'render' : 'menu'
+    state.menuIndex = typeof saved.menuIndex === 'number' ? Math.floor(saved.menuIndex) : 0
+    state.helpVisible = Boolean(saved.helpVisible)
+    state.sliderIndex = typeof saved.sliderIndex === 'number' ? Math.floor(saved.sliderIndex) : 0
+    state.settingsVisible = Boolean(saved.settingsVisible)
+    state.currentFigureId = isFigureId(saved.currentFigureId) ? saved.currentFigureId : null
+    state.userQuat = normalizeSavedQuat(saved.userQuat)
+    state.autoQuat = normalizeSavedQuat(saved.autoQuat)
+    state.panX = typeof saved.panX === 'number' ? saved.panX : DEFAULT_VIEW_STATE.panX
+    state.panY = typeof saved.panY === 'number' ? saved.panY : DEFAULT_VIEW_STATE.panY
     state.zoom =
-      typeof savedState.zoom === 'number'
-        ? clamp(3.2, 11.5, savedState.zoom)
-        : DEFAULT_VIEW_STATE.zoom
-    restoreFigureState(state.figures, savedState.figures)
+      typeof saved.zoom === 'number' ? clamp(3.2, 11.5, saved.zoom) : DEFAULT_VIEW_STATE.zoom
+    restoreFigureState(state.figures, saved.figures)
   }
 
-  if (options.legacyFigureSettings && (!savedState || !savedState.figures)) {
+  if (options.legacyFigureSettings && !saved?.figures) {
     restoreFigureState(state.figures, options.legacyFigureSettings)
   }
 
@@ -538,7 +658,7 @@ function restoreState(savedState, options = {}) {
   return state
 }
 
-function serializeState(state) {
+function serializeState(state: Render3DState): unknown {
   return {
     mode: state.mode,
     menuIndex: state.menuIndex,
@@ -555,7 +675,7 @@ function serializeState(state) {
   }
 }
 
-function getHelpLines() {
+function getHelpLines(): string[] {
   return [
     ...buildTable(
       [14, 17],
@@ -594,7 +714,7 @@ function getHelpLines() {
   ]
 }
 
-function enter(state, ctx) {
+function enter(state: Render3DState, ctx: AppContext): void {
   state.mode = 'menu'
   state.currentFigureId = null
   state.helpVisible = false
@@ -607,22 +727,27 @@ function enter(state, ctx) {
   ctx.persistUiState()
 }
 
-function render(state, ctx) {
+function render(state: Render3DState, ctx: AppContext): ProgramOutput {
   if (state.mode === 'menu') {
-    return { format: 'html', content: renderMenuView(state, ctx) }
+    return renderMenuView(state, ctx)
   }
 
-  return { format: 'text', content: renderRenderView(state, ctx) }
+  return { kind: 'text', lines: renderRenderView(state, ctx).split('\n') }
 }
 
-function tick(state, ctx, _timestamp, deltaSeconds) {
+function tick(
+  state: Render3DState,
+  _ctx: AppContext,
+  _timestamp: number,
+  deltaSeconds: number,
+): void {
   if (state.mode !== 'render') {
     return
   }
   updateAutoRotation(state, deltaSeconds, performance.now())
 }
 
-function onKeyDown(state, ctx, event) {
+function onKeyDown(state: Render3DState, ctx: AppContext, event: KeyboardEvent): void {
   if (state.mode === 'menu') {
     handleMenuKeys(state, ctx, event)
     return
@@ -631,7 +756,7 @@ function onKeyDown(state, ctx, event) {
   handleRenderKeys(state, ctx, event)
 }
 
-function menuHitAt(state, ctx, event) {
+function menuHitAt(state: Render3DState, ctx: AppContext, event: PointerEventLike): number {
   const cell = getTerminalCell(ctx, event.clientX, event.clientY)
   if (!cell || state.helpVisible) {
     return -1
@@ -642,24 +767,22 @@ function menuHitAt(state, ctx, event) {
   return hit ? hit.index : -1
 }
 
-function onPointerDown(state, ctx, event) {
+function onPointerDown(state: Render3DState, ctx: AppContext, event: PointerEventLike): void {
   if (state.mode === 'menu') {
     const index = menuHitAt(state, ctx, event)
     if (event.button === 0 && index >= 0) {
       event.preventDefault()
-      startFigure(state, ctx, getMenuFigures(state)[index].id)
+      const figure = getMenuFigures(state)[index]
+      if (figure) startFigure(state, ctx, figure.id)
     }
-    return
-  }
-
-  if (state.mode !== 'render') {
     return
   }
 
   if (event.button === DRAG_BUTTON.ROTATE) {
     state.dragging = 'rotate'
     state.userInteracting = true
-    state.dragVector = projectArcballVector(event.clientX, event.clientY, event.currentTarget)
+    const target = event.currentTarget ?? event.target
+    if (target) state.dragVector = projectArcballVector(event.clientX, event.clientY, target)
     pauseAutoRotate(state)
     return
   }
@@ -673,24 +796,22 @@ function onPointerDown(state, ctx, event) {
   }
 }
 
-function onPointerMove(state, ctx, event) {
+function onPointerMove(state: Render3DState, ctx: AppContext, event: PointerEventLike): void {
   if (state.mode === 'menu') {
     state.menuHover = menuHitAt(state, ctx, event)
     state.menuKbd = false
-    ctx.terminal.style.cursor = state.menuHover >= 0 ? 'pointer' : 'default'
+    ctx.setCursor(state.menuHover >= 0 ? 'pointer' : 'default')
     return
   }
 
-  if (state.mode !== 'render' || !state.dragging) {
+  if (!state.dragging) {
     return
   }
 
   if (state.dragging === 'rotate') {
-    const nextVector = projectArcballVector(
-      event.clientX,
-      event.clientY,
-      event.currentTarget || event.target,
-    )
+    const target = event.currentTarget ?? event.target
+    if (!target || !state.dragVector) return
+    const nextVector = projectArcballVector(event.clientX, event.clientY, target)
     const deltaQuat = quatFromVectors(nextVector, state.dragVector)
     state.userQuat = quatNormalize(quatMultiply(deltaQuat, state.userQuat))
     state.dragVector = nextVector
@@ -698,7 +819,9 @@ function onPointerMove(state, ctx, event) {
     return
   }
 
-  const rect = event.currentTarget.getBoundingClientRect()
+  const target = event.currentTarget ?? event.target
+  if (!target) return
+  const rect = target.getBoundingClientRect()
   const dx = event.clientX - state.lastPointerX
   const dy = event.clientY - state.lastPointerY
   const panFactor = state.zoom / Math.max(120, Math.min(rect.width, rect.height))
@@ -709,7 +832,7 @@ function onPointerMove(state, ctx, event) {
   pauseAutoRotate(state)
 }
 
-function onPointerUp(state) {
+function onPointerUp(state: Render3DState): void {
   if (state.dragging) {
     state.userInteracting = false
     scheduleAutoRotateResume(state)
@@ -718,18 +841,18 @@ function onPointerUp(state) {
   state.dragVector = null
 }
 
-function onWheel(state, _ctx, event) {
+function onWheel(state: Render3DState, _ctx: AppContext, event: PointerEventLike): void {
   if (state.mode !== 'render') {
     return
   }
 
   event.preventDefault()
-  const delta = Math.sign(event.deltaY)
+  const delta = Math.sign(event.deltaY ?? 0)
   state.zoom = clamp(3.2, 11.5, state.zoom + delta * 0.35)
   scheduleAutoRotateResume(state)
 }
 
-function onDoubleClick(state) {
+function onDoubleClick(state: Render3DState): void {
   if (state.mode !== 'render') {
     return
   }
@@ -737,7 +860,7 @@ function onDoubleClick(state) {
   resetView(state)
 }
 
-function renderMenuView(state, ctx) {
+function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
   const figures = getMenuFigures(state)
   const banner = BANNERS.render3d
   const labelWidth = Math.max(16, ...figures.map((figure) => figure.label.length))
@@ -746,9 +869,9 @@ function renderMenuView(state, ctx) {
   // По таблице из одного столбца на каждую группу фигур; выбранная строка инвертируется.
   // Таблицы групп стоят рядом по горизонтали.
   const GROUP_GAP = 4
-  const tables = []
-  const tableMarks = []
-  const tableHits = []
+  const tables: { lines: string[]; width: number }[] = []
+  const tableMarks: Mark[] = []
+  const tableHits: { row: number; from: number; to: number; action: number }[] = []
   let offset = 0
   let x = 0
   RENDER_CATEGORIES.forEach((category) => {
@@ -758,7 +881,7 @@ function renderMenuView(state, ctx) {
       [category.title],
       group.map((figure) => [figure.label]),
     )
-    const width = table[0].length
+    const width = table[0]?.length ?? 0
     group.forEach((figure, i) => {
       tableHits.push({ row: 3 + i, from: x + 1, to: x + width - 1, action: offset + i })
     })
@@ -770,7 +893,7 @@ function renderMenuView(state, ctx) {
     x += width + GROUP_GAP
   })
   const height = Math.max(...tables.map((table) => table.lines.length))
-  const rowsOfTables = Array.from({ length: height }, (item, row) =>
+  const rowsOfTables = Array.from({ length: height }, (_item, row) =>
     tables
       .map((table) => (table.lines[row] || '').padEnd(table.width))
       .join(' '.repeat(GROUP_GAP))
@@ -805,11 +928,11 @@ function renderMenuView(state, ctx) {
     const canvas = createTextCanvas(ctx.viewportCols, ctx.viewportRows)
     drawTextBlock(canvas, leftInset, topInset, view.lines)
     overlayHelpBox(canvas, getHelpLines())
-    return rowsToHtml(canvas)
+    return { kind: 'grid', rows: buildRows(canvas) }
   }
 
   const lines = [
-    ...new Array(topInset).fill(''),
+    ...new Array<string>(topInset).fill(''),
     ...view.lines.map((line) => ' '.repeat(leftInset) + line),
   ]
   const marks = view.marks.map((mark) => ({
@@ -818,11 +941,11 @@ function renderMenuView(state, ctx) {
     from: mark.from + leftInset,
     to: mark.to + leftInset,
   }))
-  return rowsToHtml(lines, marks)
+  return { kind: 'grid', rows: buildRows(lines, marks) }
 }
 
 // Фигура в рамке, не на весь экран: поля по бокам, снизу таблица подсказок.
-function renderRenderView(state, ctx) {
+function renderRenderView(state: Render3DState, ctx: AppContext): string {
   const hints = buildHintTable([
     ['LMB - Rotate', 'RMB - Pan', 'WHEEL - Zoom'],
     ['S - Settings', 'H - Help', 'ESC - Back'],
@@ -854,9 +977,9 @@ function renderRenderView(state, ctx) {
   ].join('\n')
 }
 
-function buildSettingsLines(state) {
+function buildSettingsLines(state: Render3DState): string[] {
   const figure = getCurrentFigure(state)
-  const lines = []
+  const lines: string[] = []
   lines.push(
     `view x=${formatSigned(state.panX)} y=${formatSigned(state.panY)} zoom=${state.zoom.toFixed(2)}`,
   )
@@ -869,13 +992,13 @@ function buildSettingsLines(state) {
   return lines
 }
 
-function overlaySettings(state, frame) {
+function overlaySettings(state: Render3DState, frame: FrameBuffer): void {
   const content = buildSettingsLines(state)
-  const box = windowBox(`settings / ${state.currentFigureId}`, content, {
+  const box = windowBox(`settings / ${state.currentFigureId ?? ''}`, content, {
     minInner: 18,
     maxInner: Math.max(10, frame.width - 6),
   })
-  const startX = Math.max(0, Math.floor((frame.width - box[0].length) / 2))
+  const startX = Math.max(0, Math.floor((frame.width - (box[0]?.length ?? 0)) / 2))
   const startY = Math.max(0, Math.floor((frame.height - box.length) / 2))
 
   box.forEach((line, index) => {
@@ -885,7 +1008,7 @@ function overlaySettings(state, frame) {
   finalizeFrame(frame)
 }
 
-function renderSliderLine(state, slider, selected) {
+function renderSliderLine(state: Render3DState, slider: RangeSlider, selected: boolean): string {
   const width = Math.max(10, Math.min(24, state.renderCols - 28))
   const ratio = (slider.value - slider.min) / (slider.max - slider.min || 1)
   const fill = Math.round(ratio * width)
@@ -894,30 +1017,32 @@ function renderSliderLine(state, slider, selected) {
   return `${cursor} ${slider.label.padEnd(6, ' ')} ${bar} ${slider.value.toFixed(2)}`
 }
 
-function renderCurrentFigure(state, frame) {
-  const renderer = figureRenderers[state.currentFigureId]
+function renderCurrentFigure(state: Render3DState, frame: FrameBuffer): void {
+  const figureId = state.currentFigureId
+  if (!figureId) return
+  const renderer = figureRenderers[figureId]
   if (renderer) {
     renderer(state, frame)
     return
   }
 
-  const mesh = meshLibrary[state.currentFigureId]
+  const mesh = meshLibrary[figureId]
   if (mesh) {
     renderMesh(state, frame, mesh)
   }
 }
 
-function createFrameBuffer(width, height) {
+function createFrameBuffer(width: number, height: number): FrameBuffer {
   return {
     width,
     height,
-    chars: new Array(width * height).fill(' '),
-    depth: new Array(width * height).fill(-Infinity),
+    chars: new Array<string>(width * height).fill(' '),
+    depth: new Array<number>(width * height).fill(-Infinity),
     lines: [],
   }
 }
 
-function renderMesh(state, frame, mesh) {
+function renderMesh(state: Render3DState, frame: FrameBuffer, mesh: Mesh): void {
   const size = getSliderValue(state, 'size')
   const resolution = getMeshRenderResolution(state)
   const rotation = getSceneQuaternion(state)
@@ -932,6 +1057,10 @@ function renderMesh(state, frame, mesh) {
     const a = transformed[face[0]]
     const b = transformed[face[1]]
     const c = transformed[face[2]]
+    const p0 = screenVerts[face[0]]
+    const p1 = screenVerts[face[1]]
+    const p2 = screenVerts[face[2]]
+    if (!a || !b || !c || !p0 || !p1 || !p2) return
     const normal = normalizeVec3(crossVec3(subVec3(b, a), subVec3(c, a)))
     const isBackFace = normal[2] >= 0
     if (!mesh.doubleSided && isBackFace) {
@@ -941,27 +1070,20 @@ function renderMesh(state, frame, mesh) {
     const lightDot = -dotVec3(normal, light)
     const diffuse = Math.max(0, mesh.doubleSided ? Math.abs(lightDot) : lightDot)
     const brightness = clamp(ambient, 1, ambient + diffuse * (1 - ambient))
-    rasterizeTriangle(
-      frame,
-      screenVerts[face[0]],
-      screenVerts[face[1]],
-      screenVerts[face[2]],
-      brightness,
-      resolution,
-    )
+    rasterizeTriangle(frame, p0, p1, p2, brightness, resolution)
   })
 
   finalizeFrame(frame)
 }
 
-function renderSphere(state, frame) {
+function renderSphere(state: Render3DState, frame: FrameBuffer): void {
   const size = getSliderValue(state, 'size')
   const light = getLightDirection(state)
   const ambient = getAmbientLight(state)
   const radius = 1.25 * size
   const rotation = getSceneQuaternion(state)
   const inverseRotation = quatConjugate(rotation)
-  const objectOffset = [state.panX, state.panY, 0]
+  const objectOffset: Vec3 = [state.panX, state.panY, 0]
   const cameraOrigin = getCameraOrigin(state)
   const quality = getSphereRenderResolution(state)
 
@@ -973,6 +1095,7 @@ function renderSphere(state, frame) {
 
       for (let sampleIndex = 0; sampleIndex < quality.samples.length; sampleIndex += 1) {
         const sample = quality.samples[sampleIndex]
+        if (!sample) continue
         const ray = getCameraRay(state, x + sample[0], y + sample[1])
         const localOrigin = quatRotateVec3(inverseRotation, subVec3(cameraOrigin, objectOffset))
         const localDirection = normalizeVec3(quatRotateVec3(inverseRotation, ray.direction))
@@ -1006,7 +1129,7 @@ function renderSphere(state, frame) {
   finalizeFrame(frame)
 }
 
-function renderTorus(state, frame) {
+function renderTorus(state: Render3DState, frame: FrameBuffer): void {
   const size = getSliderValue(state, 'size')
   const light = getLightDirection(state)
   const ambient = getAmbientLight(state)
@@ -1032,16 +1155,16 @@ function renderTorus(state, frame) {
   finalizeFrame(frame)
 }
 
-function renderMobiusStrip(state, frame) {
+function renderMobiusStrip(state: Render3DState, frame: FrameBuffer): void {
   const size = getSliderValue(state, 'size')
   const light = getLightDirection(state)
   const ambient = getAmbientLight(state)
   const quality = getMobiusRenderResolution(state)
   const rotation = getSceneQuaternion(state)
-  const grid = []
+  const grid: SamplePoint[][] = []
 
   for (let uIndex = 0; uIndex < quality.uSteps; uIndex += 1) {
-    const row = []
+    const row: SamplePoint[] = []
     for (let vIndex = 0; vIndex <= quality.vSteps; vIndex += 1) {
       const sample = sampleMobiusStripSurface(
         uIndex / quality.uSteps,
@@ -1070,11 +1193,14 @@ function renderMobiusStrip(state, frame) {
   for (let uIndex = 0; uIndex < quality.uSteps; uIndex += 1) {
     const nextU = (uIndex + 1) % quality.uSteps
     for (let vIndex = 0; vIndex < quality.vSteps; vIndex += 1) {
-      const a = grid[uIndex][vIndex]
-      const b = grid[uIndex][vIndex + 1]
+      const rowA = grid[uIndex]
+      const rowB = grid[nextU]
+      const a = rowA?.[vIndex]
+      const b = rowA?.[vIndex + 1]
       const nextVIndex = nextU === 0 ? quality.vSteps - vIndex : vIndex
-      const c = grid[nextU][nextVIndex]
-      const d = grid[nextU][nextVIndex + (nextU === 0 ? -1 : 1)]
+      const c = rowB?.[nextVIndex]
+      const d = rowB?.[nextVIndex + (nextU === 0 ? -1 : 1)]
+      if (!a || !b || !c || !d) continue
       rasterizeSurfaceTriangle(frame, a, c, b, {
         doubleSided: true,
         resolution: quality.rasterResolution,
@@ -1089,11 +1215,15 @@ function renderMobiusStrip(state, frame) {
   finalizeFrame(frame)
 }
 
-function renderImplicitSurface(state, frame, options) {
+function renderImplicitSurface(
+  state: Render3DState,
+  frame: FrameBuffer,
+  options: ImplicitSurfaceOptions,
+): void {
   const rotation = getSceneQuaternion(state)
   const inverseRotation = quatConjugate(rotation)
   const cameraOrigin = getCameraOrigin(state)
-  const objectOffset = [state.panX, state.panY, 0]
+  const objectOffset: Vec3 = [state.panX, state.panY, 0]
 
   for (let y = 0; y < frame.height; y += 1) {
     for (let x = 0; x < frame.width; x += 1) {
@@ -1126,7 +1256,13 @@ function renderImplicitSurface(state, frame, options) {
   }
 }
 
-function rasterizeSurfaceTriangle(frame, p0, p1, p2, options) {
+function rasterizeSurfaceTriangle(
+  frame: FrameBuffer,
+  p0: SamplePoint,
+  p1: SamplePoint,
+  p2: SamplePoint,
+  options: { doubleSided: boolean; resolution: number },
+): void {
   const faceNormal = normalizeVec3(
     crossVec3(subVec3(p1.point, p0.point), subVec3(p2.point, p0.point)),
   )
@@ -1143,7 +1279,7 @@ function rasterizeSurfaceTriangle(frame, p0, p1, p2, options) {
   rasterizeTriangle(frame, p0.projected, p1.projected, p2.projected, brightness, options.resolution)
 }
 
-function projectPoint(state, point) {
+function projectPoint(state: Render3DState, point: Vec3): ProjectedPoint {
   const depth = point[2] + state.zoom
   const scale = Math.min(state.renderCols, state.renderRows) * 0.72
   const centerX = (state.renderCols - 1) / 2
@@ -1153,7 +1289,14 @@ function projectPoint(state, point) {
   return { x, y, depth }
 }
 
-function rasterizeTriangle(frame, p0, p1, p2, brightness, resolution = 1) {
+function rasterizeTriangle(
+  frame: FrameBuffer,
+  p0: ProjectedPoint,
+  p1: ProjectedPoint,
+  p2: ProjectedPoint,
+  brightness: number,
+  resolution = 1,
+): void {
   if (p0.depth <= 0 || p1.depth <= 0 || p2.depth <= 0) {
     return
   }
@@ -1171,7 +1314,7 @@ function rasterizeTriangle(frame, p0, p1, p2, brightness, resolution = 1) {
   const sampleStep = clamp(0.35, 1.8, 1.45 / resolution)
   for (let y = minY; y <= maxY; y += sampleStep) {
     for (let x = minX; x <= maxX; x += sampleStep) {
-      const sample = { x: x + sampleStep * 0.5, y: y + sampleStep * 0.5 }
+      const sample: ProjectedPoint = { x: x + sampleStep * 0.5, y: y + sampleStep * 0.5, depth: 0 }
       const w0 = edgeFunction(p1, p2, sample)
       const w1 = edgeFunction(p2, p0, sample)
       const w2 = edgeFunction(p0, p1, sample)
@@ -1190,7 +1333,13 @@ function rasterizeTriangle(frame, p0, p1, p2, brightness, resolution = 1) {
   }
 }
 
-function plotPoint(frame, x, y, depth, brightness) {
+function plotPoint(
+  frame: FrameBuffer,
+  x: number,
+  y: number,
+  depth: number,
+  brightness: number,
+): void {
   const ix = Math.round(x)
   const iy = Math.round(y)
   if (ix < 0 || ix >= frame.width || iy < 0 || iy >= frame.height || depth <= 0) {
@@ -1199,7 +1348,7 @@ function plotPoint(frame, x, y, depth, brightness) {
 
   const index = iy * frame.width + ix
   const invDepth = 1 / depth
-  if (invDepth <= frame.depth[index]) {
+  if (invDepth <= (frame.depth[index] ?? -Infinity)) {
     return
   }
 
@@ -1208,17 +1357,17 @@ function plotPoint(frame, x, y, depth, brightness) {
     0,
     Math.min(PALETTE.length - 1, Math.round(brightness * (PALETTE.length - 1))),
   )
-  frame.chars[index] = PALETTE[paletteIndex]
+  frame.chars[index] = PALETTE[paletteIndex] ?? ' '
 }
 
-function finalizeFrame(frame) {
+function finalizeFrame(frame: FrameBuffer): void {
   frame.lines = []
   for (let y = 0; y < frame.height; y += 1) {
     frame.lines.push(frame.chars.slice(y * frame.width, (y + 1) * frame.width).join(''))
   }
 }
 
-function drawText(frame, x, y, text) {
+function drawText(frame: FrameBuffer, x: number, y: number, text: string): void {
   if (y < 0 || y >= frame.height) {
     return
   }
@@ -1230,16 +1379,20 @@ function drawText(frame, x, y, text) {
     }
 
     const index = y * frame.width + px
-    frame.chars[index] = text[i]
+    frame.chars[index] = text[i] ?? ' '
     frame.depth[index] = Infinity
   }
 }
 
-function getCameraOrigin(state) {
+function getCameraOrigin(state: Render3DState): Vec3 {
   return [0, 0, -state.zoom]
 }
 
-function getCameraRay(state, sampleX, sampleY) {
+function getCameraRay(
+  state: Render3DState,
+  sampleX: number,
+  sampleY: number,
+): { origin: Vec3; direction: Vec3 } {
   const scale = Math.min(state.renderCols, state.renderRows) * 0.72
   const centerX = (state.renderCols - 1) / 2
   const centerY = (state.renderRows - 1) / 2
@@ -1248,11 +1401,11 @@ function getCameraRay(state, sampleX, sampleY) {
   return { origin: getCameraOrigin(state), direction: normalizeVec3([screenX, screenY, 1]) }
 }
 
-function quatConjugate(q) {
+function quatConjugate(q: Quat): Quat {
   return [-q[0], -q[1], -q[2], q[3]]
 }
 
-function intersectSphere(origin, direction, radius) {
+function intersectSphere(origin: Vec3, direction: Vec3, radius: number): number | null {
   const b = 2 * dotVec3(origin, direction)
   const c = dotVec3(origin, origin) - radius * radius
   const discriminant = b * b - 4 * c
@@ -1270,7 +1423,18 @@ function intersectSphere(origin, direction, radius) {
   return far > 0.001 ? far : null
 }
 
-function marchRay(origin, direction, distanceEstimator, options = {}) {
+function marchRay(
+  origin: Vec3,
+  direction: Vec3,
+  distanceEstimator: (point: Vec3) => number,
+  options: {
+    maxSteps?: number
+    maxDistance?: number
+    surfaceEpsilon?: number
+    minStep?: number
+    stepScale?: number
+  } = {},
+): number | null {
   const maxSteps = options.maxSteps || 72
   const maxDistance = options.maxDistance || 32
   const surfaceEpsilon = options.surfaceEpsilon || 0.02
@@ -1290,7 +1454,11 @@ function marchRay(origin, direction, distanceEstimator, options = {}) {
   return null
 }
 
-function estimateImplicitNormal(point, distanceEstimator, delta) {
+function estimateImplicitNormal(
+  point: Vec3,
+  distanceEstimator: (point: Vec3) => number,
+  delta: number,
+): Vec3 {
   const dx =
     distanceEstimator([point[0] + delta, point[1], point[2]]) -
     distanceEstimator([point[0] - delta, point[1], point[2]])
@@ -1303,12 +1471,16 @@ function estimateImplicitNormal(point, distanceEstimator, delta) {
   return normalizeVec3([dx, dy, dz])
 }
 
-function torusDistance(point, majorRadius, minorRadius) {
+function torusDistance(point: Vec3, majorRadius: number, minorRadius: number): number {
   const radialDistance = Math.hypot(point[0], point[2])
   return Math.hypot(radialDistance - majorRadius, point[1]) - minorRadius
 }
 
-function sampleMobiusStripSurface(u, v, size) {
+function sampleMobiusStripSurface(
+  u: number,
+  v: number,
+  size: number,
+): { point: Vec3; normal: Vec3; angle: number } {
   const angle = u * Math.PI * 2
   const stripV = (-0.42 + v * 0.84) * size
   const cosAngle = Math.cos(angle)
@@ -1317,17 +1489,17 @@ function sampleMobiusStripSurface(u, v, size) {
   const cosHalfAngle = Math.cos(halfAngle)
   const sinHalfAngle = Math.sin(halfAngle)
   const radius = size + stripV * cosHalfAngle
-  const point = [radius * cosAngle, stripV * sinHalfAngle * 1.15, radius * sinAngle]
-  const tangentU = [
+  const point: Vec3 = [radius * cosAngle, stripV * sinHalfAngle * 1.15, radius * sinAngle]
+  const tangentU: Vec3 = [
     -(size + stripV * cosHalfAngle) * sinAngle - 0.5 * stripV * sinHalfAngle * cosAngle,
     0.5 * stripV * cosHalfAngle * 1.15,
     (size + stripV * cosHalfAngle) * cosAngle - 0.5 * stripV * sinHalfAngle * sinAngle,
   ]
-  const tangentV = [cosHalfAngle * cosAngle, sinHalfAngle * 1.15, cosHalfAngle * sinAngle]
+  const tangentV: Vec3 = [cosHalfAngle * cosAngle, sinHalfAngle * 1.15, cosHalfAngle * sinAngle]
   return { point, normal: normalizeVec3(crossVec3(tangentV, tangentU)), angle }
 }
 
-function handleMenuKeys(state, ctx, event) {
+function handleMenuKeys(state: Render3DState, ctx: AppContext, event: KeyboardEvent): void {
   if (isKey(event, 'h', 'р')) {
     state.helpVisible = !state.helpVisible
     ctx.persistProgramState('render3d')
@@ -1367,18 +1539,23 @@ function handleMenuKeys(state, ctx, event) {
       figures.filter((figure) => figure.category === category.id),
     )
     const current = figures[state.menuIndex]
+    if (!current) return
     const groupIndex = RENDER_CATEGORIES.findIndex((category) => category.id === current.category)
     const target =
       groups[(groupIndex + (event.key === 'ArrowRight' ? 1 : groups.length - 1)) % groups.length]
-    const row = Math.min(groups[groupIndex].indexOf(current), target.length - 1)
-    state.menuIndex = figures.indexOf(target[row])
+    const currentGroup = groups[groupIndex]
+    if (!target || !currentGroup) return
+    const targetFigure = target[Math.min(currentGroup.indexOf(current), target.length - 1)]
+    if (!targetFigure) return
+    state.menuIndex = figures.indexOf(targetFigure)
     ctx.persistProgramState('render3d')
     return
   }
 
   if (event.key === 'Enter' && state.menuKbd) {
     event.preventDefault()
-    startFigure(state, ctx, figures[state.menuIndex].id)
+    const figure = figures[state.menuIndex]
+    if (figure) startFigure(state, ctx, figure.id)
     return
   }
 
@@ -1389,7 +1566,7 @@ function handleMenuKeys(state, ctx, event) {
   }
 }
 
-function isKey(event, latin, cyrillic) {
+function isKey(event: KeyboardEvent, latin: string, cyrillic: string): boolean {
   return (
     event.key === latin ||
     event.key === latin.toUpperCase() ||
@@ -1399,13 +1576,13 @@ function isKey(event, latin, cyrillic) {
 }
 
 // Фигуры в порядке показа в меню: группа за группой.
-function getMenuFigures(state) {
+function getMenuFigures(state: Render3DState): FigureDefinition[] {
   return RENDER_CATEGORIES.flatMap((category) =>
     state.figures.filter((figure) => figure.category === category.id),
   )
 }
 
-function handleRenderKeys(state, ctx, event) {
+function handleRenderKeys(state: Render3DState, ctx: AppContext, event: KeyboardEvent): void {
   const figure = getCurrentFigure(state)
   if (isKey(event, 'h', 'р')) {
     state.helpVisible = !state.helpVisible
@@ -1461,18 +1638,19 @@ function handleRenderKeys(state, ctx, event) {
     return
   }
 
-  if (event.key === 'ArrowLeft') {
-    adjustSlider(state, ctx, figure.sliders[state.sliderIndex], -1)
+  const slider = figure.sliders[state.sliderIndex]
+  if (event.key === 'ArrowLeft' && slider) {
+    adjustSlider(state, ctx, slider, -1)
     return
   }
 
-  if (event.key === 'ArrowRight') {
-    adjustSlider(state, ctx, figure.sliders[state.sliderIndex], 1)
+  if (event.key === 'ArrowRight' && slider) {
+    adjustSlider(state, ctx, slider, 1)
   }
 }
 
 // Выход кликом по панели вкладок: в следующий раз игра открывается с меню фигур.
-function leave(state, ctx) {
+function leave(state: Render3DState, ctx: AppContext): void {
   state.mode = 'menu'
   state.currentFigureId = null
   state.helpVisible = false
@@ -1483,7 +1661,7 @@ function leave(state, ctx) {
   ctx.persistProgramState('render3d')
 }
 
-function startFigure(state, ctx, figureId) {
+function startFigure(state: Render3DState, ctx: AppContext, figureId: FigureId): void {
   state.menuIndex = Math.max(
     0,
     getMenuFigures(state).findIndex((item) => item.id === figureId),
@@ -1498,37 +1676,38 @@ function startFigure(state, ctx, figureId) {
   ctx.persistUiState()
 }
 
-function createTextCanvas(width, height) {
-  return new Array(height).fill(null).map(() => ' '.repeat(Math.max(0, width)))
+function createTextCanvas(width: number, height: number): string[] {
+  return new Array<string>(height).fill('').map(() => ' '.repeat(Math.max(0, width)))
 }
 
-function drawTextBlock(canvas, startX, startY, lines) {
+function drawTextBlock(canvas: string[], startX: number, startY: number, lines: string[]): void {
   lines.forEach((line, index) => {
     const y = startY + index
     if (y < 0 || y >= canvas.length) {
       return
     }
-    canvas[y] = replaceAt(canvas[y], startX, line)
+    canvas[y] = replaceAt(canvas[y] ?? '', startX, line)
   })
 }
 
-function overlayHelpBox(canvas, content) {
-  const box = windowBox('HELP', content, { maxInner: Math.max(10, canvas[0].length - 6) })
-  const startX = Math.max(0, Math.floor((canvas[0].length - box[0].length) / 2))
+function overlayHelpBox(canvas: string[], content: string[]): void {
+  const width = canvas[0]?.length ?? 0
+  const box = windowBox('HELP', content, { maxInner: Math.max(10, width - 6) })
+  const startX = Math.max(0, Math.floor((width - (box[0]?.length ?? 0)) / 2))
   const startY = Math.max(0, Math.floor((canvas.length - box.length) / 2))
 
   box.forEach((line, index) => {
     const y = startY + index
     if (y < canvas.length) {
-      canvas[y] = replaceAt(canvas[y], startX, line)
+      canvas[y] = replaceAt(canvas[y] ?? '', startX, line)
     }
   })
 }
 
 // Справка поверх фигуры; рисуется после настроек и перекрывает их окно.
-function overlayHelpOnFrame(state, frame) {
+function overlayHelpOnFrame(state: Render3DState, frame: FrameBuffer): void {
   const box = windowBox('HELP', getHelpLines(), { maxInner: Math.max(10, frame.width - 6) })
-  const startX = Math.max(0, Math.floor((frame.width - box[0].length) / 2))
+  const startX = Math.max(0, Math.floor((frame.width - (box[0]?.length ?? 0)) / 2))
   const startY = Math.max(0, Math.floor((frame.height - box.length) / 2))
 
   box.forEach((line, index) => {
@@ -1538,7 +1717,7 @@ function overlayHelpOnFrame(state, frame) {
   finalizeFrame(frame)
 }
 
-function replaceAt(line, startX, fragment) {
+function replaceAt(line: string, startX: number, fragment: string): string {
   if (startX >= line.length || fragment.length === 0) {
     return line
   }
@@ -1548,7 +1727,7 @@ function replaceAt(line, startX, fragment) {
   return `${prefix}${clipped}${suffix}`
 }
 
-function resetView(state) {
+function resetView(state: Render3DState): void {
   state.userQuat = quatIdentity()
   state.autoQuat = quatIdentity()
   state.panX = DEFAULT_VIEW_STATE.panX
@@ -1559,7 +1738,7 @@ function resetView(state) {
   state.autoRotateResumeAt = 0
 }
 
-function updateAutoRotation(state, deltaSeconds, timestamp) {
+function updateAutoRotation(state: Render3DState, deltaSeconds: number, timestamp: number): void {
   if (state.userInteracting) {
     return
   }
@@ -1582,55 +1761,72 @@ function updateAutoRotation(state, deltaSeconds, timestamp) {
   state.autoQuat = quatNormalize(quatMultiply(yaw, quatMultiply(pitch, state.autoQuat)))
 }
 
-function pauseAutoRotate(state) {
+function pauseAutoRotate(state: Render3DState): void {
   state.autoRotateEnabled = false
 }
 
-function scheduleAutoRotateResume(state) {
+function scheduleAutoRotateResume(state: Render3DState): void {
   state.autoRotateEnabled = false
   state.autoRotateResumeAt = performance.now() + AUTO_RESUME_MS
 }
 
-function adjustSlider(state, ctx, slider, direction) {
+export function adjustSlider(
+  state: Render3DState,
+  ctx: AppContext,
+  slider: RangeSlider,
+  direction: number,
+): void {
   slider.value = clamp(slider.min, slider.max, slider.value + slider.step * direction)
   ctx.persistProgramState('render3d')
 }
 
-function getCurrentFigure(state) {
-  return getFigureById(state, state.currentFigureId) || state.figures[0]
+function getCurrentFigure(state: Render3DState): FigureDefinition {
+  return getFigureById(state, state.currentFigureId) ?? figureTemplates[0]
 }
 
-function getFigureById(state, figureId) {
-  return state.figures.find((figure) => figure.id === figureId) || null
+function getFigureById(state: Render3DState, figureId: FigureId | null): FigureDefinition | null {
+  return state.figures.find((figure) => figure.id === figureId) ?? null
 }
 
-function getSliderValue(state, sliderId, figure = getCurrentFigure(state)) {
+export function getSliderValue(
+  state: Render3DState,
+  sliderId: string,
+  figure: FigureDefinition = getCurrentFigure(state),
+): number {
   const slider = figure.sliders.find((item) => item.id === sliderId)
   return slider ? slider.value : 0
 }
 
-function getLightDirection(state) {
+function getLightDirection(state: Render3DState): Vec3 {
   const yaw = (normalizeAngle360(getSliderValue(state, 'light_yaw')) * Math.PI) / 180
   const pitch = (clamp(-90, 90, getSliderValue(state, 'light_pitch')) * Math.PI) / 180
   const cosPitch = Math.cos(pitch)
   return normalizeVec3([-Math.sin(yaw) * cosPitch, -Math.sin(pitch), Math.cos(yaw) * cosPitch])
 }
 
-function getAmbientLight(state) {
+function getAmbientLight(state: Render3DState): number {
   return clamp(0, 0.8, getSliderValue(state, 'ambient'))
 }
 
-function getCharAspect(state) {
+function getCharAspect(state: Render3DState): number {
   return clamp(0.1, 2, state.charAspect || 0.5)
 }
 
-function getSphereRenderResolution(state) {
+function getSphereRenderResolution(state: Render3DState): {
+  sampleGrid: number
+  samples: [number, number][]
+} {
   const resolution = getSliderValue(state, 'resolution')
   const sampleGrid = resolution >= 0.9 ? 3 : resolution >= 0.55 ? 2 : 1
   return { sampleGrid, samples: createSubpixelOffsets(sampleGrid) }
 }
 
-function getTorusRenderResolution(state) {
+function getTorusRenderResolution(state: Render3DState): {
+  maxSteps: number
+  surfaceEpsilon: number
+  normalDelta: number
+  stepScale: number
+} {
   const resolution = getSliderValue(state, 'resolution')
   return {
     maxSteps: Math.round(42 + resolution * 74),
@@ -1640,7 +1836,11 @@ function getTorusRenderResolution(state) {
   }
 }
 
-function getMobiusRenderResolution(state) {
+function getMobiusRenderResolution(state: Render3DState): {
+  uSteps: number
+  vSteps: number
+  rasterResolution: number
+} {
   const resolution = getSliderValue(state, 'resolution')
   return {
     uSteps: Math.round(52 + resolution * 92),
@@ -1649,12 +1849,12 @@ function getMobiusRenderResolution(state) {
   }
 }
 
-function getMeshRenderResolution(state) {
+function getMeshRenderResolution(state: Render3DState): number {
   return getSliderValue(state, 'resolution') * 2
 }
 
-function createSubpixelOffsets(sampleGrid) {
-  const offsets = []
+function createSubpixelOffsets(sampleGrid: number): [number, number][] {
+  const offsets: [number, number][] = []
   for (let y = 0; y < sampleGrid; y += 1) {
     for (let x = 0; x < sampleGrid; x += 1) {
       offsets.push([(x + 0.5) / sampleGrid, (y + 0.5) / sampleGrid])
@@ -1663,15 +1863,19 @@ function createSubpixelOffsets(sampleGrid) {
   return offsets
 }
 
-function getSceneQuaternion(state) {
+function getSceneQuaternion(state: Render3DState): Quat {
   return quatNormalize(quatMultiply(state.userQuat, state.autoQuat))
 }
 
-function edgeFunction(a, b, c) {
+function edgeFunction(a: ProjectedPoint, b: ProjectedPoint, c: ProjectedPoint): number {
   return (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)
 }
 
-function projectArcballVector(clientX, clientY, target) {
+function projectArcballVector(
+  clientX: number,
+  clientY: number,
+  target: { getBoundingClientRect(): { left: number; top: number; width: number; height: number } },
+): Vec3 {
   const rect = target.getBoundingClientRect()
   const size = Math.max(1, Math.min(rect.width, rect.height))
   const x = ((clientX - rect.left) / rect.width) * 2 - 1
@@ -1688,37 +1892,40 @@ function projectArcballVector(clientX, clientY, target) {
   return [scaledX, scaledY, Math.sqrt(1 - lengthSq)]
 }
 
-function cloneFigures() {
+function cloneFigures(): FigureDefinition[] {
   return figureTemplates.map((figure) => ({
     ...figure,
     sliders: figure.sliders.map((slider) => ({ ...slider })),
   }))
 }
 
-function serializeFigureState(figures) {
-  const payload = {}
+function serializeFigureState(figures: FigureDefinition[]): Record<string, Record<string, number>> {
+  const payload: Record<string, Record<string, number>> = {}
   figures.forEach((figure) => {
-    payload[figure.id] = {}
+    const sliders: Record<string, number> = {}
     figure.sliders.forEach((slider) => {
-      payload[figure.id][slider.id] = slider.value
+      sliders[slider.id] = slider.value
     })
+    payload[figure.id] = sliders
   })
   return payload
 }
 
-function restoreFigureState(figures, savedFigures) {
+export function restoreFigureState(figures: FigureDefinition[], savedFigures: unknown): void {
   if (!savedFigures || typeof savedFigures !== 'object') {
     return
   }
+  const saved = savedFigures as Record<string, unknown>
 
   figures.forEach((figure) => {
-    const savedFigure = savedFigures[figure.id]
+    const savedFigure = saved[figure.id]
     if (!savedFigure || typeof savedFigure !== 'object') {
       return
     }
+    const values = savedFigure as Record<string, unknown>
 
     figure.sliders.forEach((slider) => {
-      const savedValue = savedFigure[slider.id]
+      const savedValue = values[slider.id]
       if (typeof savedValue !== 'number' || Number.isNaN(savedValue)) {
         return
       }
@@ -1727,7 +1934,7 @@ function restoreFigureState(figures, savedFigures) {
   })
 }
 
-function normalizeSliderValue(id, value) {
+export function normalizeSliderValue(id: string, value: number): number {
   if (id === 'light_yaw') {
     return normalizeAngle360(value)
   }
@@ -1739,18 +1946,39 @@ function normalizeSliderValue(id, value) {
   return value
 }
 
-function normalizeAngle360(value) {
+export function normalizeAngle360(value: number): number {
   const normalized = value % 360
   return normalized < 0 ? normalized + 360 : normalized
 }
 
-function normalizeSavedQuat(value) {
+function isFigureId(value: unknown): value is FigureId {
+  return (
+    value === 'sphere' ||
+    value === 'torus' ||
+    value === 'mobius_strip' ||
+    value === 'cube' ||
+    value === 'octahedron' ||
+    value === 'icosahedron' ||
+    value === 'star_polyhedron'
+  )
+}
+
+function normalizeSavedQuat(value: unknown): Quat {
+  if (!Array.isArray(value) || value.length !== 4) {
+    return quatIdentity()
+  }
+  const x: unknown = value[0]
+  const y: unknown = value[1]
+  const z: unknown = value[2]
+  const w: unknown = value[3]
   if (
-    !Array.isArray(value) ||
-    value.length !== 4 ||
-    value.some((item) => typeof item !== 'number' || Number.isNaN(item))
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    typeof z !== 'number' ||
+    typeof w !== 'number' ||
+    [x, y, z, w].some((item) => Number.isNaN(item))
   ) {
     return quatIdentity()
   }
-  return quatNormalize(value)
+  return quatNormalize([x, y, z, w])
 }

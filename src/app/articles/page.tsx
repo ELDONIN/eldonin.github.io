@@ -3,11 +3,10 @@ import { VisuallyHidden } from '@/shared/ui/VisuallyHidden/VisuallyHidden'
 import styles from './page.module.css'
 
 export const metadata = pageMetadata({
-  title: 'Gnozila',
+  title: 'Articles',
   description: 'Статьи.',
   path: '/articles/',
   type: 'website',
-  absoluteTitle: true,
 })
 
 export default function Page() {

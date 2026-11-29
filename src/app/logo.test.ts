@@ -1,27 +1,30 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { LOGO_PATH, LOGO_RADIUS, LOGO_TRANSFORM, LOGO_VIEW_BOX } from '@/shared/config/logo'
 
 const ROOT = process.cwd()
 
-function faviconParts(): { path: string; radius: string } {
+/** Геометрия из favicon.svg: шапка обязана рисовать ту же звезду. */
+function faviconGeometry(): { viewBox: string; transform: string; radius: string; path: string } {
   const source = readFileSync(path.join(ROOT, 'public/favicon.svg'), 'utf8')
+  const viewBox = /<svg[^>]*\sviewBox="([^"]+)"/.exec(source)?.[1]
+  const transform = /<g[^>]*\stransform="([^"]+)"/.exec(source)?.[1]
+  const radius = /<circle[^>]*\sr="([^"]+)"/.exec(source)?.[1]
   const logoPath = /<path[^>]*\sd="([^"]+)"/.exec(source)?.[1]
-  const radius = /<circle[^>]*\sr="([^"]+)"/.exec(source)?.[1]
-  if (!logoPath || !radius) throw new Error('favicon.svg: не найдены path или circle')
-  return { path: logoPath, radius }
+  if (!viewBox || !transform || !radius || !logoPath) {
+    throw new Error('favicon.svg: не найдены svg/g/circle/path')
+  }
+  return { viewBox, transform, radius, path: logoPath }
 }
 
-function headerParts(): { path: string; radius: string } {
-  const source = readFileSync(path.join(ROOT, 'src/app/Header.tsx'), 'utf8')
-  const logoPath = /const LOGO_PATH =\n {2}'([^']+)'/.exec(source)?.[1]
-  const radius = /<circle[^>]*\sr="([^"]+)"/.exec(source)?.[1]
-  if (!logoPath || !radius) throw new Error('Header.tsx: не найдены LOGO_PATH или circle')
-  return { path: logoPath, radius }
-}
-
-describe('логотип в шапке', () => {
+describe('логотип', () => {
   it('совпадает по геометрии с public/favicon.svg', () => {
-    expect(headerParts()).toEqual(faviconParts())
+    expect({
+      viewBox: LOGO_VIEW_BOX,
+      transform: LOGO_TRANSFORM,
+      radius: LOGO_RADIUS,
+      path: LOGO_PATH,
+    }).toEqual(faviconGeometry())
   })
 })

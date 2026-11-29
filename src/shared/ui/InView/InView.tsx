@@ -8,7 +8,7 @@ interface InViewProps {
   rootMargin?: string
 }
 
-/** Монтирует children при первом пересечении с областью видимости (раздел 17). */
+/** Монтирует children при первом пересечении с областью видимости (docs/IMPLEMENTATION.md § Запуск проектов). */
 export function InView({ children, fallback, rootMargin = '200px' }: InViewProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)

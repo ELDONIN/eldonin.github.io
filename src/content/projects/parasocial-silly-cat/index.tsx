@@ -83,10 +83,13 @@ export default function Project() {
       eek: new Set<ReturnType<typeof setTimeout>>(),
     }
     function later(group: keyof typeof timers, fn: () => unknown, ms: number): void {
-      const id = setTimeout(() => {
-        timers[group].delete(id)
-        void fn()
-      }, Math.max(0, ms))
+      const id = setTimeout(
+        () => {
+          timers[group].delete(id)
+          void fn()
+        },
+        Math.max(0, ms),
+      )
       timers[group].add(id)
     }
     function clearGroup(group: keyof typeof timers): void {
@@ -147,7 +150,8 @@ export default function Project() {
           loops = v.getUint16(off + 12, true)
         }
         if (name === 'ANMF' && off + 23 <= buf.byteLength) {
-          const d = v.getUint8(off + 20) | (v.getUint8(off + 21) << 8) | (v.getUint8(off + 22) << 16)
+          const d =
+            v.getUint8(off + 20) | (v.getUint8(off + 21) << 8) | (v.getUint8(off + 22) << 16)
           total += d <= 10 ? 100 : d
         }
         off += 8 + size + (size & 1)
@@ -165,7 +169,11 @@ export default function Project() {
         throw fail(src)
       }
       const info = webpInfo(buf)
-      assets.set(src, { blob: new Blob([buf], { type: 'image/webp' }), ms: info.ms, loops: info.loops })
+      assets.set(src, {
+        blob: new Blob([buf], { type: 'image/webp' }),
+        ms: info.ms,
+        loops: info.loops,
+      })
     }
 
     async function loadSound(src: string): Promise<void> {
@@ -259,9 +267,13 @@ export default function Project() {
       let pending: Promise<HTMLImageElement> | null = null
       const prepare = () => pending ?? (pending = make())
       later(group, () => prepare(), atMs - lead)
-      later(group, async () => {
-        apply(await prepare())
-      }, atMs)
+      later(
+        group,
+        async () => {
+          apply(await prepare())
+        },
+        atMs,
+      )
     }
 
     function playBuffer(buffer: AudioBuffer | undefined): AudioBufferSourceNode | null {
@@ -568,4 +580,3 @@ export default function Project() {
     </div>
   )
 }
-

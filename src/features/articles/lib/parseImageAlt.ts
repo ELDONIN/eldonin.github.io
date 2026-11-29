@@ -6,7 +6,8 @@ export interface ImageAlt {
 
 /**
  * Разбирает подпись картинки: `текст|300` → ширина, `текст|300x200` → ширина и высота.
- * Обычная подпись без `|` остаётся как есть; `|` без числа игнорируется (раздел 16.3).
+ * Обычная подпись без `|` остаётся как есть; `|` без числа игнорируется
+ * (docs/IMPLEMENTATION.md § Markdown-конвейер статей).
  */
 export function parseImageAlt(raw: string | null | undefined): ImageAlt {
   if (!raw) return { alt: '' }

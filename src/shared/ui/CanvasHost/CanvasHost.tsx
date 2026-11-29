@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { computeBufferSize } from '@/shared/lib/host/size'
 import { useActive } from '@/shared/lib/host/useActive'
 import { useElementSize } from '@/shared/lib/host/useElementSize'
@@ -25,7 +25,7 @@ export interface Sketch {
 
 export type SketchFactory = (canvas: HTMLCanvasElement, host: HostControls) => Sketch
 
-/** Создаёт <canvas> на всю область, следит за размером и крутит rAF (раздел 17). */
+/** Создаёт <canvas> на всю область, следит за размером и крутит rAF. */
 export function CanvasHost({ create }: { create: SketchFactory }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -33,6 +33,21 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
   const active = useActive(containerRef)
   const sketchRef = useRef<Sketch | null>(null)
   const reducedMotionRef = useRef(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
+
+  // Настройку можно переключить на лету — слушаем matchMedia, а не только старт.
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => {
+      reducedMotionRef.current = query.matches
+      setReducedMotion(query.matches)
+    }
+    update()
+    query.addEventListener('change', update)
+    return () => {
+      query.removeEventListener('change', update)
+    }
+  }, [])
 
   // Создание/уничтожение sketch.
   useEffect(() => {
@@ -62,6 +77,8 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    // Первый прогон бывает с нулевыми размерами — ждём ResizeObserver.
+    if (width === 0 || height === 0) return
     const size = computeBufferSize(width, height, window.devicePixelRatio || 1)
     canvas.width = size.width
     canvas.height = size.height
@@ -72,10 +89,15 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
     }
   }, [width, height])
 
-  // rAF-цикл, пока active и нет prefers-reduced-motion.
+  // Кадры: rAF-цикл, пока блок виден и анимация разрешена.
   useEffect(() => {
     const sketch = sketchRef.current
-    if (!active || !sketch || reducedMotionRef.current) return
+    if (!active || !sketch) return
+
+    if (reducedMotion) {
+      sketch.frame(performance.now(), 0)
+      return
+    }
 
     let rafId = 0
     let last = performance.now()
@@ -91,7 +113,7 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
     return () => {
       cancelAnimationFrame(rafId)
     }
-  }, [active])
+  }, [active, reducedMotion])
 
   return (
     <div ref={containerRef} className={styles.host}>

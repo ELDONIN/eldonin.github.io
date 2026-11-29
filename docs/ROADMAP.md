@@ -13,6 +13,11 @@
 - Отрисовка границ фигуры для читаемости.
 - Визуальное отображение yaw и pitch.
 
+## Технический долг
+
+- Полная типизация legacy-портов: `// @ts-nocheck` в `ascii-collection/**` и `imposing-clocks/clock.ts`. Сейчас blanket-`eslint-disable` убран, разрешён только точечный список `no-unsafe-*` с причиной.
+- Turbopack и `?raw`: импорт `ascii-arts.txt?raw` держится на webpack-правиле в `next.config.ts`. При переходе на Turbopack — `raw-loader` через `turbopack.rules` либо перенос артов в модуль.
+
 ## Возможно
 
 - Опросы, чат посетителей, счётчик посетителей.

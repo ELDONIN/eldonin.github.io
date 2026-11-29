@@ -259,7 +259,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* breakpoint: см. раздел 14 */
+/* breakpoint: 48rem, см. docs/IMPLEMENTATION.md § Вёрстка */
 @media (max-width: 48rem) {
   .controlsRow {
     grid-template-columns: 1fr;

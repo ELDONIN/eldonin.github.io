@@ -78,9 +78,19 @@
   height: 22px;
 }
 
+/* Иконка зависит от темы: солнце в тёмной, луна в светлой.
+   Без data-theme (JS выключен) показываем солнце. */
+:global(:root:not([data-theme='light'])) .iconMoon {
+  display: none;
+}
+
+:global(:root[data-theme='light']) .iconSun {
+  display: none;
+}
+
 @media (max-width: 48rem) {
   .inner {
-    gap: 4rem;
+    gap: var(--space-2);
     padding: 0 var(--space-4);
   }
 
@@ -89,7 +99,28 @@
     padding-left: 0;
   }
 
+  .name {
+    display: none;
+  }
+
+  /* Навигация прокручивается внутри себя — страница не получает горизонтальный скролл */
+  .nav {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .link {
+    flex: none;
+    white-space: nowrap;
+  }
+
   .themeBtn {
+    flex: none;
     margin-right: 0;
   }
 }

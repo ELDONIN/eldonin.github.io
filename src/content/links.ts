@@ -3,7 +3,8 @@ import type { LinkEntry } from '@/features/links/model'
 export const links = [
   {
     title: 'Sun and Stuff',
-    description: 'Сборник математических визуализаций и экспериментов — вдохновение для моего сайта.',
+    description:
+      'Сборник математических визуализаций и экспериментов — вдохновение для моего сайта.',
     url: 'https://sunandstuff.com/',
   },
   {

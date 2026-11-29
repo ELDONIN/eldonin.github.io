@@ -25,9 +25,7 @@ export function ResultsPane({ score, lastAffected, onOpenScale }: ResultsPanePro
   const [sort, setSort] = useState<ExtraSort>('n')
   const [onlyOutOfRange, setOnlyOutOfRange] = useState(false)
   const extra = filterAndSortExtra(score.extra, { query, sort, onlyOutOfRange })
-  const deltas = new Map<MainScaleId, number>(
-    lastAffected.map((item) => [item.id, item.delta]),
-  )
+  const deltas = new Map<MainScaleId, number>(lastAffected.map((item) => [item.id, item.delta]))
 
   return (
     <div className={styles.pane} role="tabpanel" id="panel-results" aria-labelledby="tab-results">
@@ -39,8 +37,7 @@ export function ResultsPane({ score, lastAffected, onOpenScale }: ResultsPanePro
             </h3>
             <ProfileChart scores={score.main} />
             <p className={styles.hint}>
-              Слева — шкалы достоверности L, F, K, справа — основные шкалы 1–0. Норма — 30–70
-              T.
+              Слева — шкалы достоверности L, F, K, справа — основные шкалы 1–0. Норма — 30–70 T.
             </p>
           </section>
 
@@ -101,8 +98,8 @@ export function ResultsPane({ score, lastAffected, onOpenScale }: ResultsPanePro
               </table>
             </div>
             <p className={styles.hint}>
-              Нажмите на сырой балл, чтобы увидеть вопросы шкалы. Красным подсвечены шкалы,
-              которым последний ответ добавил балл, зелёным — убавил.
+              Нажмите на сырой балл, чтобы увидеть вопросы шкалы. Красным подсвечены шкалы, которым
+              последний ответ добавил балл, зелёным — убавил.
             </p>
           </section>
         </div>
@@ -198,4 +195,3 @@ export function ResultsPane({ score, lastAffected, onOpenScale }: ResultsPanePro
     </div>
   )
 }
-

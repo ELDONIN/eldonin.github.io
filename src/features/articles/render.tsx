@@ -12,7 +12,7 @@ export type ArticleComponents = Partial<Components> & {
   'gnozila-project'?: ComponentType<GnozilaProjectProps>
 }
 
-/** Превращает hast-дерево статьи в React-элементы (раздел 16.4). */
+/** Превращает hast-дерево статьи в React-элементы (docs/IMPLEMENTATION.md § Markdown-конвейер статей). */
 export function renderArticle(tree: Root, components: ArticleComponents): ReactNode {
   return toJsxRuntime(tree, {
     Fragment,

@@ -1,661 +1,663 @@
 .clock-root {
-    --clock-text: var(--fg);
-    --clock-muted: color-mix(in srgb, var(--fg) 68%, transparent);
-    --clock-label: color-mix(in srgb, var(--fg) 92%, transparent);
-    --clock-hint: color-mix(in srgb, var(--fg) 72%, transparent);
-    /* Затемняющие слои — производные от --bg, без литералов. */
-    --clock-night: oklch(from var(--bg) calc(l * 0.5) c h / 0.3);
-    --clock-shade: oklch(from var(--bg) calc(l * 0.3) c h / 0.5);
-    --clock-diameter: 650px;
-    width: 100%;
-    height: 100%;
-    position: relative;
-    font-family: var(--font-sans);
-    color: var(--clock-text);
-    background: var(--surface);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    overflow: hidden;
+  --clock-text: var(--fg);
+  --clock-muted: color-mix(in srgb, var(--fg) 68%, transparent);
+  --clock-label: color-mix(in srgb, var(--fg) 92%, transparent);
+  --clock-hint: color-mix(in srgb, var(--fg) 72%, transparent);
+  /* Затемняющие слои — производные от --bg, без литералов. */
+  --clock-night: oklch(from var(--bg) calc(l * 0.5) c h / 0.3);
+  --clock-shade: oklch(from var(--bg) calc(l * 0.3) c h / 0.5);
+  --clock-diameter: 650px;
+  width: 100%;
+  height: 100%;
+  position: relative;
+  font-family: var(--font-sans);
+  color: var(--clock-text);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
 }
 
 .stage {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
 }
 
 .clock-view {
-    width: min(860px, 100%);
-    padding: 36px;
+  width: min(860px, 100%);
+  padding: 36px;
 }
 
 .clock-wrapper {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
 }
 
 .clock-container {
-    width: 100%;
-    max-width: var(--clock-diameter);
-    margin: 0 auto;
-    position: relative;
+  width: 100%;
+  max-width: var(--clock-diameter);
+  margin: 0 auto;
+  position: relative;
 }
 
 .clock-svg {
-    width: 100%;
-    height: auto;
-    display: block;
-    overflow: visible;
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
 }
 
 .metal-ring {
-    stroke: none;
-    fill: none;
+  stroke: none;
+  fill: none;
 }
 
 .day-section {
-    fill: color-mix(in srgb, var(--fg) 8%, transparent);
-    stroke: none;
+  fill: color-mix(in srgb, var(--fg) 8%, transparent);
+  stroke: none;
 }
 
 .night-section {
-    fill: var(--clock-night);
-    stroke: none;
+  fill: var(--clock-night);
+  stroke: none;
 }
 
 .hour-hand {
-    stroke: color-mix(in srgb, var(--fg) 94%, transparent);
-    stroke-width: 1.6;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 94%, transparent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
 }
 
 .second-hand {
-    stroke: color-mix(in srgb, var(--fg) 42%, transparent);
-    stroke-width: 1.4;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 42%, transparent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
 }
 
 .hour-hand-night {
-    stroke: color-mix(in srgb, var(--fg) 94%, transparent);
-    stroke-width: 1.6;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 94%, transparent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
 }
 
 .center-circle {
-    fill: color-mix(in srgb, var(--fg) 92%, transparent);
-    stroke: none;
+  fill: color-mix(in srgb, var(--fg) 92%, transparent);
+  stroke: none;
 }
 
 .marker {
-    stroke: color-mix(in srgb, var(--fg) 20%, transparent);
-    stroke-width: 1.8;
-    stroke-linecap: butt;
+  stroke: color-mix(in srgb, var(--fg) 20%, transparent);
+  stroke-width: 1.8;
+  stroke-linecap: butt;
 }
 
 .marker-number,
 .marker-number-night {
-    font-size: 12px;
-    text-anchor: middle;
-    dominant-baseline: middle;
-    font-family: var(--font-sans);
+  font-size: 12px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-family: var(--font-sans);
 }
 
 .marker-number {
-    fill: color-mix(in srgb, var(--fg) 78%, transparent);
+  fill: color-mix(in srgb, var(--fg) 78%, transparent);
 }
 
 .marker-night {
-    stroke: color-mix(in srgb, var(--fg) 12%, transparent);
-    stroke-width: 1.8;
-    stroke-linecap: butt;
+  stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+  stroke-width: 1.8;
+  stroke-linecap: butt;
 }
 
 .marker-minute {
-    stroke: color-mix(in srgb, var(--fg) 18%, transparent);
-    stroke-linecap: butt;
-    stroke-width: 0.8;
+  stroke: color-mix(in srgb, var(--fg) 18%, transparent);
+  stroke-linecap: butt;
+  stroke-width: 0.8;
 }
 
 .marker-minute--five {
-    stroke-width: 1.2;
+  stroke-width: 1.2;
 }
 
 .marker-minute--quarter {
-    stroke-width: 1.4;
+  stroke-width: 1.4;
 }
 
 .marker-minute-night {
-    stroke: color-mix(in srgb, var(--fg) 10%, transparent);
-    stroke-linecap: butt;
-    stroke-width: 0.8;
+  stroke: color-mix(in srgb, var(--fg) 10%, transparent);
+  stroke-linecap: butt;
+  stroke-width: 0.8;
 }
 
 .marker-minute-night.marker-minute--five {
-    stroke-width: 1.2;
+  stroke-width: 1.2;
 }
 
 .marker-minute-night.marker-minute--quarter {
-    stroke-width: 1.4;
+  stroke-width: 1.4;
 }
 
 .seconds-subdial {
-    fill: color-mix(in srgb, var(--fg) 2%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 12%, transparent);
-    stroke-width: 0.8;
+  fill: color-mix(in srgb, var(--fg) 2%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+  stroke-width: 0.8;
 }
 
 .seconds-subdial-tick {
-    stroke: color-mix(in srgb, var(--fg) 34%, transparent);
-    stroke-width: 0.9;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 34%, transparent);
+  stroke-width: 0.9;
+  stroke-linecap: round;
 }
 
 .seconds-subdial-tick--major {
-    stroke: color-mix(in srgb, var(--fg) 58%, transparent);
-    stroke-width: 1.5;
+  stroke: color-mix(in srgb, var(--fg) 58%, transparent);
+  stroke-width: 1.5;
 }
 
 .seconds-subdial-label {
-    fill: color-mix(in srgb, var(--fg) 72%, transparent);
-    font-size: 8px;
-    text-anchor: middle;
-    dominant-baseline: middle;
-    font-family: var(--font-sans);
+  fill: color-mix(in srgb, var(--fg) 72%, transparent);
+  font-size: 8px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-family: var(--font-sans);
 }
 
 .seconds-subdial-hand {
-    stroke: color-mix(in srgb, var(--fg) 46%, transparent);
-    stroke-width: 1.5;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 46%, transparent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .minutes-subdial-hand {
-    stroke: color-mix(in srgb, var(--fg) 76%, transparent);
-    stroke-width: 1.2;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 76%, transparent);
+  stroke-width: 1.2;
+  stroke-linecap: round;
 }
 
 .seconds-subdial-center {
-    fill: color-mix(in srgb, var(--fg) 90%, transparent);
+  fill: color-mix(in srgb, var(--fg) 90%, transparent);
 }
 
 .marker-number-night {
-    fill: color-mix(in srgb, var(--fg) 78%, transparent);
+  fill: color-mix(in srgb, var(--fg) 78%, transparent);
 }
 
 .clock-caption {
-    position: absolute;
-    left: 24px;
-    bottom: 24px;
-    z-index: 5;
-    padding: 0;
-    max-width: min(420px, calc(100vw - 48px));
-    pointer-events: none;
-    color: var(--clock-label);
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  z-index: 5;
+  padding: 0;
+  max-width: min(420px, calc(100vw - 48px));
+  pointer-events: none;
+  color: var(--clock-label);
 }
 
 .clock-caption-title {
-    margin: 0 0 6px;
-    font-size: 1rem;
-    letter-spacing: 0.04em;
+  margin: 0 0 6px;
+  font-size: 1rem;
+  letter-spacing: 0.04em;
 }
 
 .clock-caption-hint {
-    margin: 6px 0 0;
-    font-size: 12px;
-    letter-spacing: 0.04em;
-    color: var(--clock-hint);
+  margin: 6px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--clock-hint);
 }
 
 .map-overlay[hidden] {
-    display: none;
+  display: none;
 }
 
 .map-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    display: grid;
-    place-items: center;
-    padding: 28px;
-    background: transparent;
-    backdrop-filter: none;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .map-panel {
-    width: min(760px, 100%);
-    padding: 18px 18px 16px;
-    border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
-    border-radius: 24px;
-    background: var(--code-bg);
-    box-shadow: 0 28px 60px var(--clock-shade);
+  width: min(760px, 100%);
+  padding: 18px 18px 16px;
+  border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent);
+  border-radius: 24px;
+  background: var(--code-bg);
+  box-shadow: 0 28px 60px var(--clock-shade);
 }
 
 .map-panel-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
 }
 
 .map-panel-title {
-    margin: 0;
-    font-size: 0.98rem;
-    letter-spacing: 0.04em;
-    color: var(--clock-label);
+  margin: 0;
+  font-size: 0.98rem;
+  letter-spacing: 0.04em;
+  color: var(--clock-label);
 }
 
 .map-panel-copy {
-    margin: 6px 0 0;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--clock-muted);
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--clock-muted);
 }
 
 .map-close-button {
-    border: 0;
-    border-radius: 999px;
-    padding: 8px 12px;
-    background: color-mix(in srgb, var(--fg) 8%, transparent);
-    color: var(--clock-text);
-    font: inherit;
-    cursor: pointer;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--clock-text);
+  font: inherit;
+  cursor: pointer;
 }
 
 .map-close-button:hover {
-    background: color-mix(in srgb, var(--fg) 14%, transparent);
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
 }
 
 .map-surface {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    border-radius: 18px;
-    border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
-    background: transparent;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+  background: transparent;
 }
 
 .map-surface .leaflet-container {
-    width: 100%;
-    height: 100%;
-    display: block;
-    background: transparent;
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: transparent;
 }
 
 .map-surface .leaflet-control-zoom a {
-    background: var(--code-bg);
-    color: var(--clock-text);
-    border-bottom-color: color-mix(in srgb, var(--fg) 8%, transparent);
+  background: var(--code-bg);
+  color: var(--clock-text);
+  border-bottom-color: color-mix(in srgb, var(--fg) 8%, transparent);
 }
 
 .map-surface .leaflet-control-zoom {
-    border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
-    box-shadow: 0 10px 24px var(--clock-shade);
+  border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+  box-shadow: 0 10px 24px var(--clock-shade);
 }
 
 .map-surface .leaflet-control-attribution {
-    background: var(--code-bg);
-    color: color-mix(in srgb, var(--fg) 70%, transparent);
-    font-size: 10px;
+  background: var(--code-bg);
+  color: color-mix(in srgb, var(--fg) 70%, transparent);
+  font-size: 10px;
 }
 
 .map-surface .leaflet-control-attribution a {
-    color: color-mix(in srgb, var(--fg) 84%, transparent);
+  color: color-mix(in srgb, var(--fg) 84%, transparent);
 }
 
 .map-surface--fallback {
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    color: var(--clock-muted);
-    text-align: center;
-    font-size: 13px;
-    line-height: 1.5;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: var(--clock-muted);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .map-marker {
-    width: 18px;
-    height: 18px;
-    border-radius: 999px;
-    background: var(--fg);
-    border: 2px solid var(--bg);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--fg) 18%, transparent);
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--fg);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--fg) 18%, transparent);
 }
 
 .map-coordinates {
-    margin: 12px 2px 0;
-    font-size: 12px;
-    letter-spacing: 0.03em;
-    color: var(--clock-hint);
+  margin: 12px 2px 0;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--clock-hint);
 }
 
 .rotary-clock {
-    position: relative;
-    width: min(84vw, var(--clock-diameter));
-    aspect-ratio: 1;
-    margin: 0 auto;
-    display: grid;
-    place-items: center;
+  position: relative;
+  width: min(84vw, var(--clock-diameter));
+  aspect-ratio: 1;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
 }
 
 .rotary-clock-svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .rotary-pointer {
-    position: absolute;
-    top: 2.4%;
-    left: 50%;
-    width: 0;
-    height: 47.6%;
-    transform: translateX(-50%);
-    z-index: 4;
-    pointer-events: none;
+  position: absolute;
+  top: 2.4%;
+  left: 50%;
+  width: 0;
+  height: 47.6%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
 }
 
 .rotary-pointer::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 0;
-    height: 100%;
-    border-left: 3px solid color-mix(in srgb, var(--fg) 94%, transparent);
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 100%;
+  border-left: 3px solid color-mix(in srgb, var(--fg) 94%, transparent);
 }
 
 .rotary-pointer::after {
-    content: none;
+  content: none;
 }
 
 .rotary-track {
-    fill: none;
-    stroke: color-mix(in srgb, var(--fg) 20%, transparent);
-    stroke-width: 1;
+  fill: none;
+  stroke: color-mix(in srgb, var(--fg) 20%, transparent);
+  stroke-width: 1;
 }
 
 .rotary-track--minutes,
 .rotary-track--seconds {
-    stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 12%, transparent);
 }
 
 .rotary-tick {
-    stroke: color-mix(in srgb, var(--fg) 82%, transparent);
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 82%, transparent);
+  stroke-linecap: round;
 }
 
 .rotary-tick--hours {
-    stroke-width: 1.8;
+  stroke-width: 1.8;
 }
 
 .rotary-tick--minutes,
 .rotary-tick--seconds {
-    stroke: color-mix(in srgb, var(--fg) 62%, transparent);
-    stroke-width: 1.3;
+  stroke: color-mix(in srgb, var(--fg) 62%, transparent);
+  stroke-width: 1.3;
 }
 
 .rotary-tick--minor {
-    stroke: color-mix(in srgb, var(--fg) 32%, transparent);
-    stroke-width: 0.9;
+  stroke: color-mix(in srgb, var(--fg) 32%, transparent);
+  stroke-width: 0.9;
 }
 
 .rotary-text {
-    fill: color-mix(in srgb, var(--fg) 94%, transparent);
-    font-family: var(--font-sans);
-    text-anchor: middle;
-    dominant-baseline: middle;
-    user-select: none;
+  fill: color-mix(in srgb, var(--fg) 94%, transparent);
+  font-family: var(--font-sans);
+  text-anchor: middle;
+  dominant-baseline: middle;
+  user-select: none;
 }
 
 .rotary-text--hours {
-    letter-spacing: 0.08em;
+  letter-spacing: 0.08em;
 }
 
 .rotary-text--minutes,
 .rotary-text--seconds {
-    letter-spacing: 0.04em;
-    fill: color-mix(in srgb, var(--fg) 74%, transparent);
+  letter-spacing: 0.04em;
+  fill: color-mix(in srgb, var(--fg) 74%, transparent);
 }
 
 .rotary-center-dot {
-    fill: color-mix(in srgb, var(--fg) 92%, transparent);
+  fill: color-mix(in srgb, var(--fg) 92%, transparent);
 }
 
 .retrograde-clock {
-    position: relative;
-    width: min(84vw, var(--clock-diameter));
-    aspect-ratio: 1;
-    margin: 0 auto;
-    display: grid;
-    place-items: center;
+  position: relative;
+  width: min(84vw, var(--clock-diameter));
+  aspect-ratio: 1;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
 }
 
 .retrograde-clock-svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .retrograde-dial {
-    fill: color-mix(in srgb, var(--fg) 3%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 14%, transparent);
-    stroke-width: 1.2;
+  fill: color-mix(in srgb, var(--fg) 3%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 14%, transparent);
+  stroke-width: 1.2;
 }
 
 .retrograde-arc {
-    fill: none;
-    stroke: color-mix(in srgb, var(--fg) 16%, transparent);
-    stroke-width: 1.4;
+  fill: none;
+  stroke: color-mix(in srgb, var(--fg) 16%, transparent);
+  stroke-width: 1.4;
 }
 
 .retrograde-tick {
-    stroke: color-mix(in srgb, var(--fg) 35%, transparent);
-    stroke-width: 1.1;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 35%, transparent);
+  stroke-width: 1.1;
+  stroke-linecap: round;
 }
 
 .retrograde-tick--major {
-    stroke: color-mix(in srgb, var(--fg) 82%, transparent);
-    stroke-width: 2;
+  stroke: color-mix(in srgb, var(--fg) 82%, transparent);
+  stroke-width: 2;
 }
 
 .retrograde-label {
-    fill: color-mix(in srgb, var(--fg) 86%, transparent);
-    font-family: var(--font-sans);
-    font-size: 13px;
-    text-anchor: middle;
-    dominant-baseline: middle;
+  fill: color-mix(in srgb, var(--fg) 86%, transparent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  text-anchor: middle;
+  dominant-baseline: middle;
 }
 
 .retrograde-label-caption {
-    fill: color-mix(in srgb, var(--fg) 42%, transparent);
-    font-family: var(--font-sans);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.12em;
-    text-anchor: middle;
+  fill: color-mix(in srgb, var(--fg) 42%, transparent);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  text-anchor: middle;
 }
 
 .retrograde-hand {
-    stroke-linecap: round;
+  stroke-linecap: round;
 }
 
 .retrograde-hand--minute {
-    stroke: color-mix(in srgb, var(--fg) 92%, transparent);
-    stroke-width: 3.2;
+  stroke: color-mix(in srgb, var(--fg) 92%, transparent);
+  stroke-width: 3.2;
 }
 
 .retrograde-hand--second {
-    stroke: color-mix(in srgb, var(--fg) 56%, transparent);
-    stroke-width: 2;
+  stroke: color-mix(in srgb, var(--fg) 56%, transparent);
+  stroke-width: 2;
 }
 
 .retrograde-center-dot,
 .hour-subdial-center-dot {
-    fill: color-mix(in srgb, var(--fg) 92%, transparent);
+  fill: color-mix(in srgb, var(--fg) 92%, transparent);
 }
 
 .hour-subdial {
-    fill: color-mix(in srgb, var(--fg) 2%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 14%, transparent);
-    stroke-width: 1;
+  fill: color-mix(in srgb, var(--fg) 2%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 14%, transparent);
+  stroke-width: 1;
 }
 
 .hour-subdial-label {
-    fill: color-mix(in srgb, var(--fg) 84%, transparent);
-    font-family: var(--font-sans);
-    font-size: 12px;
-    text-anchor: middle;
-    dominant-baseline: middle;
+  fill: color-mix(in srgb, var(--fg) 84%, transparent);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-anchor: middle;
+  dominant-baseline: middle;
 }
 
 .hour-subdial-hand {
-    stroke: color-mix(in srgb, var(--fg) 94%, transparent);
-    stroke-width: 2.8;
-    stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--fg) 94%, transparent);
+  stroke-width: 2.8;
+  stroke-linecap: round;
 }
 
 .binary-clock {
-    position: relative;
-    width: min(84vw, var(--clock-diameter));
-    aspect-ratio: 1;
-    margin: 0 auto;
-    display: grid;
-    place-items: center;
+  position: relative;
+  width: min(84vw, var(--clock-diameter));
+  aspect-ratio: 1;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
 }
 
 .binary-clock-svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .binary-clock-dial {
-    fill: color-mix(in srgb, var(--fg) 3%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 14%, transparent);
-    stroke-width: 1.2;
+  fill: color-mix(in srgb, var(--fg) 3%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 14%, transparent);
+  stroke-width: 1.2;
 }
 
 .binary-row-label {
-    fill: color-mix(in srgb, var(--fg) 76%, transparent);
-    font-family: var(--font-sans);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    text-anchor: middle;
+  fill: color-mix(in srgb, var(--fg) 76%, transparent);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-anchor: middle;
 }
 
 .binary-bit-label {
-    fill: color-mix(in srgb, var(--fg) 44%, transparent);
-    font-family: var(--font-sans);
-    font-size: 9px;
-    text-anchor: middle;
+  fill: color-mix(in srgb, var(--fg) 44%, transparent);
+  font-family: var(--font-sans);
+  font-size: 9px;
+  text-anchor: middle;
 }
 
 .binary-led {
-    fill: color-mix(in srgb, var(--fg) 6%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 12%, transparent);
-    stroke-width: 1;
-    transition: fill 120ms ease, opacity 120ms ease;
-    opacity: 0.35;
+  fill: color-mix(in srgb, var(--fg) 6%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+  stroke-width: 1;
+  transition:
+    fill 120ms ease,
+    opacity 120ms ease;
+  opacity: 0.35;
 }
 
 .binary-led.is-on {
-    fill: color-mix(in srgb, var(--fg) 95%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 78%, transparent);
-    opacity: 1;
+  fill: color-mix(in srgb, var(--fg) 95%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 78%, transparent);
+  opacity: 1;
 }
 
 .combined-clock {
-    position: relative;
-    width: min(84vw, var(--clock-diameter));
-    aspect-ratio: 1;
-    margin: 0 auto;
-    display: grid;
-    place-items: center;
+  position: relative;
+  width: min(84vw, var(--clock-diameter));
+  aspect-ratio: 1;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
 }
 
 .combined-clock-svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-    shape-rendering: geometricPrecision;
-    text-rendering: geometricPrecision;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  shape-rendering: geometricPrecision;
+  text-rendering: geometricPrecision;
 }
 
 .combined-clock-dial {
-    fill: color-mix(in srgb, var(--fg) 3%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 14%, transparent);
-    stroke-width: 1.2;
+  fill: color-mix(in srgb, var(--fg) 3%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 14%, transparent);
+  stroke-width: 1.2;
 }
 
 .combined-orbit {
-    fill: none;
-    stroke: color-mix(in srgb, var(--fg) 16%, transparent);
-    stroke-width: 0.9;
+  fill: none;
+  stroke: color-mix(in srgb, var(--fg) 16%, transparent);
+  stroke-width: 0.9;
 }
 
 .combined-badge {
-    transition: none;
+  transition: none;
 }
 
 .combined-badge-circle {
-    fill: color-mix(in srgb, var(--fg) 94%, transparent);
-    stroke: color-mix(in srgb, var(--fg) 62%, transparent);
-    stroke-width: 1;
+  fill: color-mix(in srgb, var(--fg) 94%, transparent);
+  stroke: color-mix(in srgb, var(--fg) 62%, transparent);
+  stroke-width: 1;
 }
 
 .combined-badge-text {
-    fill: var(--bg);
-    font-family: var(--font-sans);
-    font-size: 12px;
-    font-weight: 600;
-    text-anchor: middle;
-    dominant-baseline: middle;
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "tnum" 1;
+  fill: var(--bg);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 @media (max-width: 720px) {
-    .clock-root {
-        padding: 16px;
-    }
+  .clock-root {
+    padding: 16px;
+  }
 
-    .clock-view {
-        padding: 24px 18px 140px;
-        border-radius: 28px;
-    }
+  .clock-view {
+    padding: 24px 18px 140px;
+    border-radius: 28px;
+  }
 
-    .clock-caption {
-        left: 16px;
-        right: 16px;
-        bottom: 16px;
-        max-width: none;
-    }
+  .clock-caption {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    max-width: none;
+  }
 
-    .map-overlay {
-        padding: 14px;
-    }
+  .map-overlay {
+    padding: 14px;
+  }
 
-    .map-panel {
-        padding: 14px;
-        border-radius: 20px;
-    }
+  .map-panel {
+    padding: 14px;
+    border-radius: 20px;
+  }
 
-    .rotary-clock,
-    .retrograde-clock,
-    .binary-clock,
-    .combined-clock {
-        width: min(92vw, var(--clock-diameter));
-    }
+  .rotary-clock,
+  .retrograde-clock,
+  .binary-clock,
+  .combined-clock {
+    width: min(92vw, var(--clock-diameter));
+  }
 }

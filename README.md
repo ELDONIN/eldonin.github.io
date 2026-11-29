@@ -13,17 +13,21 @@
 ## Команды
 
 ```sh
-pnpm install   # установка зависимостей
-pnpm dev       # dev-сервер
-pnpm check     # lint + typecheck + test + build — обязателен перед публикацией
-pnpm build     # статический экспорт в out/
+pnpm install        # установка зависимостей
+pnpm dev            # dev-сервер
+pnpm check          # format:check + lint + typecheck + test + build — обязателен перед публикацией
+pnpm format         # prettier --write .
+pnpm build          # статический экспорт в out/
 ```
+
+Адрес сайта для canonical/OG/sitemap — переменная `NEXT_PUBLIC_SITE_URL` (без завершающего слеша). Пример — в `.env.example`; без переменной работает фолбэк из `src/shared/config/site.ts`.
 
 ## Структура
 
 ```text
 Gnozila/
 ├── .github/workflows/deploy.yml   # CI: pnpm check → публикация на GitHub Pages
+├── .env.example                   # NEXT_PUBLIC_SITE_URL
 ├── .nvmrc                         # версия Node (единая для CI и разработки)
 ├── eslint.config.mjs
 ├── next.config.ts                 # output: 'export', trailingSlash
@@ -73,17 +77,20 @@ Gnozila/
     │   └── links/                 # список ссылок
     └── shared/                    # общее (не знает про верхние слои)
         ├── config/site.ts         # SITE_URL, SITE_NAME, SITE_YEAR
-        ├── lib/host/              # useElementSize, useActive, size
+        ├── config/logo.ts         # геометрия логотипа (шапка = favicon)
+        ├── lib/host/              # useElementSize, useActive, size, palette (токены темы)
+        ├── lib/cx.ts              # склейка className
+        ├── lib/theme.ts           # тема: init-скрипт, toggleTheme
         ├── lib/seo.ts             # pageMetadata, canonical
-        └── ui/                    # CanvasHost, Footer, InView, PaneLoader, VisuallyHidden
+        └── ui/                    # CanvasHost, Footer, InView, PaneLoader, VisuallyHidden, ErrorScreen
 ```
 
 ## Как добавить контент
 
 - **Проект (Playground):** создай `src/content/projects/<slug>/index.tsx` (`export default function Project()`), зарегистрируй в `src/content/projects.ts`, ассеты положи в `public/projects/<slug>/`.
-- **Статья:** добавь `src/content/articles/<slug>.md` и запись в `src/content/articles.meta.ts`. Без frontmatter, без `#` (h1), без HTML, без `[[wikilinks]]`; медиа — `/media_articles/<имя>` (файл — в `public/media_articles/`).
+- **Статья:** добавь `src/content/articles/<slug>.md` и запись в `src/content/articles.meta.ts`. Без frontmatter, без `#` (h1), без HTML, без `[[wikilinks]]`; медиа — `/media_articles/<имя>` (файл — в `public/media_articles/`; поддерживаются png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf).
 - **Ссылка:** добавь запись в `src/content/links.ts`.
-- **Виджет статьи:** `src/content/widgets/<slug>/index.tsx` + реестр `src/content/widgets.ts`; в статью вставляется блоком ```` ```project slug=<slug> height=<px> ````.
+- **Виджет статьи:** `src/content/widgets/<slug>/index.tsx` + реестр `src/content/widgets.ts`; в статью вставляется блоком ` ```project slug=<slug> height=<px> `.
 
 ## Документация
 
@@ -91,4 +98,3 @@ Gnozila/
 - Архитектура и реализация — [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md).
 - Идеи на будущее — [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Правила для AI — [`AGENTS.md`](AGENTS.md).
-

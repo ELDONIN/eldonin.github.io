@@ -4,20 +4,20 @@
 
 ## 1. Технологический стек
 
-| Область | Решение |
-|---|---|
-| Фреймворк | Next.js (App Router, 15+), статический экспорт (`output: 'export'`) |
-| Хостинг | GitHub Pages (деплой через GitHub Actions) |
-| Язык | TypeScript: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax` |
-| Пакетный менеджер | pnpm (версия — в `package.json` → `packageManager`) |
-| Линтинг | ESLint + `typescript-eslint` (`strict-type-checked`) |
-| Форматирование | Prettier |
-| Стили | CSS Modules + `src/app/globals.css` (токены) |
-| Тесты | Vitest |
-| Статьи | Markdown через `unified` (конвейер ниже) |
-| Подсветка кода | `shiki` (на сервере при сборке) |
-| Диаграммы | `mermaid` (клиент, лениво) |
-| Валидация | `zod` (devDependency) |
+| Область           | Решение                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Фреймворк         | Next.js (App Router, 15+), статический экспорт (`output: 'export'`)                                                          |
+| Хостинг           | GitHub Pages (деплой через GitHub Actions)                                                                                   |
+| Язык              | TypeScript: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax` |
+| Пакетный менеджер | pnpm (версия — в `package.json` → `packageManager`)                                                                          |
+| Линтинг           | ESLint + `typescript-eslint` (`strict-type-checked`)                                                                         |
+| Форматирование    | Prettier (`format:check` входит в `pnpm check`)                                                                              |
+| Стили             | CSS Modules + `src/app/globals.css` (токены)                                                                                 |
+| Тесты             | Vitest                                                                                                                       |
+| Статьи            | Markdown через `unified` (конвейер ниже)                                                                                     |
+| Подсветка кода    | `shiki` (на сервере при сборке)                                                                                              |
+| Диаграммы         | `mermaid` (клиент, лениво)                                                                                                   |
+| Валидация         | `zod` (devDependency)                                                                                                        |
 
 Пакеты конвейера: `unified`, `remark-parse`, `remark-gfm`, `remark-rehype`, `rehype-slug`, `rehype-callouts`, `rehype-katex`, `hast-util-to-jsx-runtime`, `unist-util-visit`, `image-size`, `server-only`.
 
@@ -30,11 +30,13 @@
   "lint": "eslint .",
   "typecheck": "tsc --noEmit",
   "test": "vitest run",
-  "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+  "format": "prettier --write .",
+  "format:check": "prettier --check .",
+  "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
 }
 ```
 
-`pnpm check` — единая команда проверки, выполняется и в CI. Версия Node едина для CI и разработки (`.nvmrc`, `engines`).
+`pnpm check` — единая команда проверки, выполняется и в CI. Версия Node едина для CI и разработки (`.nvmrc`, `engines`). `src/content/articles` и `public` исключены из Prettier (контент ведётся в Obsidian, `public` — вендорные файлы).
 
 ## 3. Конфигурация Next.js
 
@@ -50,6 +52,7 @@ const nextConfig = {
 - Запрещено в `next.config`: `redirects()`, `rewrites()`, `headers()`, `basePath`, `assetPrefix`.
 - Запрещено в коде (требует сервера): route handlers (кроме статических GET с `dynamic = 'force-static'`), server actions, `cookies()`/`headers()`, middleware, `revalidate`/ISR, `dynamicParams = true`, серверный loader `next/image`.
 - `SITE_YEAR` читает `NEXT_PUBLIC_BUILD_YEAR` **через точку** (`process.env.NEXT_PUBLIC_BUILD_YEAR`) — только такая запись подставляется Next.js.
+- `SITE_URL` читает `NEXT_PUBLIC_SITE_URL` (без завершающего слеша: хвостовые слеши срезаются), фолбэк — текущий домен. Пример — в `.env.example`.
 
 ## 4. Архитектура (слои)
 
@@ -58,10 +61,10 @@ app → content → features → shared
 ```
 
 - `app` — маршруты, layout, шапка, ошибки/404. Импортирует всё.
-- `content` — контент и метаданные. Импортирует `features` и `shared`, не импортирует `app`. Код проектов `content/projects/<slug>/**` импортирует **только `shared`**.
+- `content` — контент и метаданные. Импортирует `features` и `shared`, не импортирует `app`. Код проектов `src/content/projects/<slug>/**` импортирует **только `shared`**.
 - `features` — `collection`, `articles`, `links`. Только `shared`; фичи не импортируют друг друга и не импортируют `content` (нужное передаётся параметрами).
-- `shared` — `PaneLoader`, `Footer`, `InView`, `CanvasHost`, `VisuallyHidden`, хуки хоста, SEO.
-- `node:fs` — только в `features/articles/lib/` и `content/articles.source.ts` (выполняется при сборке).
+- `shared` — `PaneLoader`, `Footer`, `InView`, `CanvasHost`, `VisuallyHidden`, `ErrorScreen`, хуки хоста, `host/palette` (токены темы), `cx`, `theme` (инициализация и переключение темы), SEO.
+- `node:fs` — только в `features/articles/lib/` и `src/content/articles.source.ts` (выполняется при сборке).
 
 Фича `collection` — браузер коллекции (теги, фильтрация, список, `SplitLayout`). Playground и Articles используют её одинаково; различаются данные, базовый путь и содержимое правой области.
 
@@ -69,20 +72,20 @@ app → content → features → shared
 
 ```ts
 interface EntryMeta {
-  slug: string        // ^[a-z0-9]+(-[a-z0-9]+)*$
-  title: string       // 1..120, без переносов
+  slug: string // ^[a-z0-9]+(-[a-z0-9]+)*$
+  title: string // 1..120, без переносов
   description: string // 1..300, без переносов
-  createDate: string  // YYYY-MM-DD
-  updateDate: string  // YYYY-MM-DD, >= createDate
+  createDate: string // YYYY-MM-DD
+  updateDate: string // YYYY-MM-DD, >= createDate
   tags: readonly [string, ...string[]] // a-z0-9-, без повторов
 }
 ```
 
-- Проекты: `content/projects.ts` — `{ meta, load: () => import(...) }`.
-- Виджеты статей: `content/widgets.ts` — `{ slug, load }` (без меты).
-- Статьи: `content/articles.meta.ts`.
-- Ссылки: `content/links.ts` — `{ title, description, url }`.
-- Схемы — `content/schema.ts` (zod).
+- Проекты: `src/content/projects.ts` — `{ meta, load: () => import(...) }`.
+- Виджеты статей: `src/content/widgets.ts` — `{ slug, load }` (без меты, `load` — общий тип `Loader`).
+- Статьи: `src/content/articles.meta.ts`.
+- Ссылки: `src/content/links.ts` — `{ title, description, url }`.
+- Схемы — `src/content/schema.ts` (zod).
 
 ## 6. Вёрстка
 
@@ -93,7 +96,8 @@ interface EntryMeta {
 - Прокрутка: Playground — правая область; Articles/Links — окно.
 - Мобильные — через атрибут `data-has-selection` (CSS-переключение, без user-agent и JS-проверок ширины). На мобильных `.aside` получает `min-height: calc(100dvh - var(--header-h))`, поэтому футер (`margin-top: auto`) прижат к нижнему краю экрана, а не к концу короткого списка.
 - Проза — `features/articles/ui/Prose.module.css` (селекторы `.prose …`), колонка `max-width: 64rem`, `h2–h6` с `scroll-margin-top`.
-- Проекты Playground — те же токены: DOM/SVG-часть через CSS Modules, литералы только для собственной палитры (см. требования). Цвета canvas читаются из `getComputedStyle(document.documentElement)` и обновляются при смене `data-theme` (раздел 9).
+- Проекты Playground — те же токены: DOM/SVG-часть через CSS Modules, литералы только для собственной палитры (см. требования). Токены для canvas и клиентских диаграмм читает `shared/lib/host/palette` (`readHostTokens`, `onThemeChange`) и обновляется при смене `data-theme`.
+- Тема — `src/shared/lib/theme.ts`: ключ `theme` в `localStorage`, `THEME_INIT_SCRIPT` (инлайн-скрипт в `<head>`, чтобы не было вспышки) и `toggleTheme()`. Иконка переключателя выбирается CSS по `:root[data-theme]` — состояние в React не дублируется. На `<48rem` название бренда скрыто, навигация прокручивается внутри себя, чтобы страница не получала горизонтальный скролл.
 
 ## 7. Фильтрация по тегам
 
@@ -105,7 +109,7 @@ interface EntryMeta {
 
 ## 8. Markdown-конвейер статей
 
-```
+````
 <slug>.md
   → remark-parse → remark-gfm
   → remarkArticleRules   (проверки + ```project → узел gnozila-project)
@@ -117,11 +121,12 @@ interface EntryMeta {
   → rehype-callouts      ({ theme: 'obsidian' })
   → rehypeMedia          (размеры, вид медиа)
   → hast-util-to-jsx-runtime (карта компонентов)
-```
+````
 
 - `parseArticle` (в `features/articles/lib/parse.ts`) используют и страница при сборке, и тесты — правила проверяются одинаково, ошибки указывают файл и строку.
-- `remarkArticleRules` бросает ошибку (file:line) на: h1, HTML, `[[`, неверное медиа (`/media_articles/<имя>`, `^[a-z0-9][a-z0-9._-]*$`, файл существует), неверный блок `project` (`slug` обязателен и входит в список, `height` — целое 100–2000, тело пустое).
-- `rehypeMedia`: `parseImageAlt(alt)` (`текст|300`, `текст|300x200`), `mediaKind` (image/video/audio), размеры изображений через `image-size` (против сдвигов вёрстки).
+- `remarkArticleRules` бросает ошибку (file:line) на: h1, HTML, `[[`, неверное медиа (`/media_articles/<имя>`, `^[a-z0-9][a-z0-9._-]*$`, расширение поддерживается, файл существует), неверный блок `project` (`slug` обязателен и входит в список, `height` — целое 100–2000, тело пустое).
+- `rehypeMedia`: `parseImageAlt(alt)` (`текст|300`, `текст|300x200`), `mediaKind` (image/video/audio/document), размеры изображений через `image-size` (против сдвигов вёрстки), `pdf` становится ссылкой со скачиванием.
+- Подсветка кода — `CodeBlock` (shiki) с двумя темами сразу: в разметке остаются `--shiki-light`/`--shiki-dark`, а нужную палитру выбирает тема сайта (`.prose` в `Prose.module.css`).
 - Карта компонентов (`features/articles/render.tsx`): `pre → CodeBlock`, `img → ArticleMedia`, `gnozila-project → Project`.
 
 ## 9. Запуск проектов
@@ -129,24 +134,37 @@ interface EntryMeta {
 - Canvas-проекты — через `shared/ui/CanvasHost`: создаёт `<canvas>`, следит за размером (`ResizeObserver`), крутит `requestAnimationFrame` только пока холст виден, вкладка активна и нет `prefers-reduced-motion`. Фабрика `createSketch(canvas, host)`.
 - DOM/SVG-проекты — через хуки `shared/lib/host` (`useElementSize`, `useActive`).
 - Встраивание в статью — `<Project slug height />` внутри `InView` (монтируется при первом пересечении видимости, `rootMargin: 200px`).
-- Самодостаточные legacy-приложения допустимо запускать в iframe из `public/projects/<slug>/`, если портирование в React нецелесообразно; сейчас таких проектов нет.
-- SMIL-тест — нативный React-проект: тексты вопросов и ключи — в `content/projects/smil-test/data/`, чистая логика — в `lib/` (`score.ts`, `answers.ts`, `extraScales.ts`), UI — в `ui/`. Профиль рисуется SVG вместо Flot; формат `localStorage` и экспорта совместим с legacy (`smil_answers_v1`).
-- ASCII Collection — арты лежат как есть в одном файле `content/projects/ascii-collection/ascii-arts.txt` и импортируются строкой через `?raw` (webpack `asset/source`, правило в `next.config.ts`), ссылки — в `ascii-links.ts`; данные доступны синхронно, без `fetch` и состояний загрузки. Шрифт `WebPlus_IBM_VGA_8x16.woff` остаётся в `public/projects/ascii-collection/`.
+- Legacy-приложения в iframe не запускаются: перед встраиванием проект переписывается на React (CanvasHost или хуки хоста) и оформляется токенами сайта. Vanilla-JS код допустим только как промежуточный этап портирования внутри `src/content/projects/<slug>/` (послабления — в `AGENTS.md`), в Playground и статью попадает только React-версия.
+- SMIL-тест — нативный React-проект: тексты вопросов и ключи — в `src/content/projects/smil-test/data/`, чистая логика — в `lib/` (`score.ts`, `answers.ts`, `extraScales.ts`), UI — в `ui/`. Профиль рисуется SVG вместо Flot; формат `localStorage` и экспорта совместим с legacy (`smil_answers_v1`).
+- ASCII Collection — арты лежат как есть в одном файле `src/content/projects/ascii-collection/ascii-arts.txt` и импортируются строкой через `?raw` (webpack `asset/source`, правило в `next.config.ts`), ссылки — в `ascii-links.ts`; данные доступны синхронно, без `fetch` и состояний загрузки. Шрифт `WebPlus_IBM_VGA_8x16.woff` остаётся в `public/projects/ascii-collection/`. При переходе на Turbopack `?raw` потребует `raw-loader` (см. `docs/ROADMAP.md`).
 - Проект не обращается к серверу; внешние данные — только клиентский `fetch` или `public/`.
-- Тема: DOM/SVG-проекты переключаются автоматически через CSS-токены. Canvas-проекты читают `--surface-deep` (фон сцены) и `--fg` через `getComputedStyle(document.documentElement)`: 2D-холсты заливают фон с `ctx.globalAlpha`, WebGL — `gl.clearColor` из распарсенного токена. По `MutationObserver` на `documentElement` (`data-theme`) палитра обновляется и кадр перерисовывается; `getComputedStyle` не вызывается внутри `frame`. Для legacy-iframe (если появится) фиксированная вёрстка допустима: тема сайта в отдельный документ не наследуется.
-- Загрузка — `PaneLoader` через опцию `loading` у `next/dynamic`; ошибки — `app/playground/error.tsx`.
+- Тема: DOM/SVG-проекты переключаются автоматически через CSS-токены. Canvas-проекты берут палитру из `shared/lib/host/palette` (`readHostTokens`): 2D-холсты заливают фон с `ctx.globalAlpha`, WebGL — `gl.clearColor` из распарсенного токена. `onThemeChange` (MutationObserver на `data-theme`) перерисовывает кадр; `getComputedStyle` не вызывается внутри `frame`.
+- Загрузка — `PaneLoader` через опцию `loading` у `next/dynamic`; ошибки — общий `shared/ui/ErrorScreen` (+ `error.tsx` разделов).
+
+### Компромиссы при создании проектов
+
+Допустимые послабления при переносе проектов на сайт; всё, что не перечислено, — нарушение.
+
+| Ситуация                                      | Допустимый костыль                                                                              | Граница                                                                                                                         |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Legacy-порт на vanilla JS                     | `// @ts-nocheck` и точечный список `@typescript-eslint/no-unsafe-*` с причиной                  | Только `ascii-collection/**` и `imposing-clocks/clock.ts`; blanket `eslint-disable` запрещён, полная типизация — в `ROADMAP.md` |
+| Арт-визуализация, эмулятор прибора, симулятор | Собственная палитра                                                                             | Фиксированной может быть только содержательная часть; подписи, подсказки и панели управления — на токенах сайта                 |
+| Сборка на webpack                             | `ascii-arts.txt?raw` через правило `asset/source` в `next.config.ts`                            | При переходе на Turbopack — `raw-loader` в `turbopack.rules` либо перенос артов в модуль                                        |
+| Самодостаточная логика проекта                | `eslint-disable` с причиной для `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` | Одна строка на конкретный вызов; глобальных отключений правил нет                                                               |
+
+Встраивание legacy-приложения в iframe допустимым компромиссом не является: проект переписывается на React до появления в Playground или статье.
 
 ## 10. SEO
 
-- `shared/lib/seo.ts`: `pageMetadata` (canonical со слешем, без query/fragment, `title` не пустой), `toCanonicalPath`.
+- `shared/lib/seo.ts`: `pageMetadata` (canonical со слешем, без query/fragment, `title` не пустой), `toCanonicalPath`; адрес сайта — `SITE_URL` из `NEXT_PUBLIC_SITE_URL` (фолбэк — текущий домен).
 - `sitemap.ts`, `robots.ts` — статические (`dynamic = 'force-static'`).
 - Статьи: `article:published_time` / `article:modified_time`.
 
 ## 11. Тесты
 
-- Юнит-тесты чистой логики — рядом с кодом (`*.test.ts`): коллекция/теги/фильтр/`?tags=`, `normalizeUrl`, `parseImageAlt`, `mediaKind`, `computeBufferSize`, `toCanonicalPath`, правила `remarkArticleRules`, `pageMetadata`, `rehypeFixMathml`, `rehypeUnwrapProject`, подсчёт и импорт/экспорт SMIL (включая parity-фикстуры из legacy).
-- `content/meta.test.ts` — zod-схемы на реальных манифестах (форматы полей, непустые списки, уникальность `title`/`slug`, уникальность `url` после нормализации, `updateDate ≥ createDate`).
-- `content/integrity.test.ts` (читает ФС, в бандл не попадает): папки проектов/виджетов совпадают со слагами (у каждой `index.tsx`), статьи проходят `parseArticle` с реальными слагами и медиа, имена медиа `^[a-z0-9][a-z0-9._-]*$`, файлы в `public/` ≤ 50 МБ, есть `.nojekyll`.
+- Юнит-тесты чистой логики — рядом с кодом (`*.test.ts`): коллекция/теги/фильтр/`?tags=`, `normalizeUrl`, `parseImageAlt`, `mediaKind`/`isSupportedMedia` (включая pdf), `computeBufferSize`, `toCanonicalPath`, правила `remarkArticleRules` (включая pdf → ссылка), `pageMetadata`, `cx`, `rehypeFixMathml`, `rehypeUnwrapProject`, подсчёт и импорт/экспорт SMIL (включая parity-фикстуры из legacy).
+- `src/content/meta.test.ts` — zod-схемы на реальных манифестах (форматы полей, непустые списки, уникальность `title`/`slug`, уникальность `url` после нормализации, `updateDate ≥ createDate`).
+- `src/content/integrity.test.ts` (читает ФС, в бандл не попадает): папки проектов/виджетов совпадают со слагами (у каждой `index.tsx`), статьи проходят `parseArticle` с реальными слагами и медиа (включая поддерживаемые расширения), имена медиа `^[a-z0-9][a-z0-9._-]*$`, файлы в `public/` ≤ 50 МБ, есть `.nojekyll`.
 - Вручную после деплоя: `/sitemap.xml`, `/robots.txt`, исходный HTML статьи (`<h1>`, canonical, `og:*`), `/` → `/playground/`, 404, сброс прокрутки, мобильная раскладка.
 
 ## 12. Деплой: GitHub Pages
@@ -154,5 +172,5 @@ interface EntryMeta {
 - `pnpm build` создаёт `out/` (HTML, JS, CSS, медиа), который публикуется на GitHub Pages. Изменение контента = коммит в `main` = автоматическая сборка и публикация.
 - `.github/workflows/deploy.yml`: push в `main` → `pnpm install --frozen-lockfile` → `pnpm check` → upload-pages-artifact (`out/`) → deploy-pages.
 - Настройка: Settings → Pages → Source = **GitHub Actions**; включить «Enforce HTTPS».
+- `.env.example` документирует `NEXT_PUBLIC_SITE_URL`; в CI переменная не нужна — работает фолбэк из `src/shared/config/site.ts`.
 - `.nojekyll` в `public/` обязателен: без него Pages игнорирует папки с `_` в начале (а `_next` — именно такая).
-

@@ -66,7 +66,7 @@
   color: var(--muted);
 }
 
-/* breakpoint: см. раздел 14 */
+/* breakpoint: 48rem, см. docs/IMPLEMENTATION.md § Вёрстка */
 @media (hover: hover) {
   .tag:hover {
     text-decoration: underline;

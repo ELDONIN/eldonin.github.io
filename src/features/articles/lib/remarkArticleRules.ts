@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { visit } from 'unist-util-visit'
 import type { Root } from 'mdast'
+import { isSupportedMedia } from './mediaKind'
 
 const MEDIA_NAME = /^[a-z0-9][a-z0-9._-]*$/
 
@@ -12,8 +13,8 @@ export interface RemarkArticleRulesOptions {
 }
 
 /**
- * Проверяет запреты раздела 7.4 и превращает корректный блок ```project
- * в узел с hName 'gnozila-project' (раздел 16.2).
+ * Проверяет запреты формата статьи и превращает корректный блок ```project
+ * в узел с hName 'gnozila-project' (docs/IMPLEMENTATION.md).
  */
 export function remarkArticleRules(options: RemarkArticleRulesOptions) {
   return (tree: Root) => {
@@ -38,10 +39,20 @@ export function remarkArticleRules(options: RemarkArticleRulesOptions) {
       const url = node.url
       const match = /^\/media_articles\/([^/]+)$/.exec(url)
       if (!match) {
-        fail(node.position?.start.line, `медиа должно быть вида /media_articles/<имя>, получено: ${url}`)
+        fail(
+          node.position?.start.line,
+          `медиа должно быть вида /media_articles/<имя>, получено: ${url}`,
+        )
       }
       const name = match?.[1] ?? ''
-      if (!MEDIA_NAME.test(name)) fail(node.position?.start.line, `неверное имя файла медиа: ${name}`)
+      if (!MEDIA_NAME.test(name))
+        fail(node.position?.start.line, `неверное имя файла медиа: ${name}`)
+      if (!isSupportedMedia(url)) {
+        fail(
+          node.position?.start.line,
+          `неподдерживаемый тип медиа: ${name} (png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf)`,
+        )
+      }
       if (!existsSync(path.join(options.mediaDir, name))) {
         fail(node.position?.start.line, `файл медиа не существует: ${name}`)
       }

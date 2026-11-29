@@ -66,7 +66,9 @@ function parseInput(text: string): { chains: Chain[]; errors: string[] } {
       return
     }
     if (roles.length !== names.length) {
-      errors.push(`Строка ${String(n)}: ролей ${String(roles.length)}, имён ${String(names.length)}`)
+      errors.push(
+        `Строка ${String(n)}: ролей ${String(roles.length)}, имён ${String(names.length)}`,
+      )
       return
     }
     const pick = (role: 'D' | 'R' | 'M') => names.filter((_, k) => roles[k] === role)
@@ -214,9 +216,7 @@ export default function Widget() {
                       <td>{nameTags(chain.recipients, eliminatedSet)}</td>
                       <td>{nameTags(chain.monitors, eliminatedSet)}</td>
                       <td>
-                        <span className={cx(styles.badge, styles[meta.badge])}>
-                          {meta.label}
-                        </span>
+                        <span className={cx(styles.badge, styles[meta.badge])}>{meta.label}</span>
                       </td>
                     </tr>
                   )

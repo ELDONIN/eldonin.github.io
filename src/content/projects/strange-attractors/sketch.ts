@@ -2,6 +2,7 @@
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
 import { createCameraController } from './camera'
 import { attractors, type Attractor, type Particle } from './definitions'
+import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
 
 const PARTICLE_COUNT = 1400
 const SUBSTEPS = 4
@@ -10,11 +11,6 @@ const TRAIL_FADE = 0.4
 const FRAME_TIME_MS = 1000 / 60
 const MAX_FRAME_DELTA_MS = 100
 const MAX_SIMULATION_STEPS_PER_FRAME = 12
-
-function readToken(name: string): string {
-  if (typeof document === 'undefined') return ''
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-}
 
 interface Vec3 {
   x: number
@@ -37,8 +33,9 @@ export function createSketch(
   if (context === null) throw new Error('2d context unavailable')
   const ctx = context
 
-  let backgroundColor = readToken('--surface-deep')
-  let particleColor = readToken('--fg')
+  const initialTokens = readHostTokens()
+  let backgroundColor = initialTokens.scene
+  let particleColor = initialTokens.foreground
 
   let width = 0
   let height = 0
@@ -290,11 +287,10 @@ export function createSketch(
   seedParticles()
   onNameChange(getCurrentAttractor().name)
 
-  const themeObserver = new MutationObserver(() => {
-    const nextBackground = readToken('--surface-deep')
-    const nextParticles = readToken('--fg')
-    if (nextBackground) backgroundColor = nextBackground
-    if (nextParticles) particleColor = nextParticles
+  const stopThemeObserver = onThemeChange(() => {
+    const tokens = readHostTokens()
+    if (tokens.scene) backgroundColor = tokens.scene
+    if (tokens.foreground) particleColor = tokens.foreground
     if (width === 0 || height === 0) return
 
     // Шлейфы были в цвете прежней темы — начинаем с чистого холста.
@@ -302,10 +298,6 @@ export function createSketch(
     const activeCamera = camera.getActiveCamera()
     const activeView = camera.getActiveView()
     renderFrame(activeCamera.matrix, activeView.scale, activeView.offsetX, activeView.offsetY)
-  })
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
   })
 
   return {
@@ -350,7 +342,7 @@ export function createSketch(
       canvas.removeEventListener('dblclick', onDoubleClick)
       canvas.removeEventListener('pointerleave', onPointerLeave)
       window.removeEventListener('keydown', handleKeydown)
-      themeObserver.disconnect()
+      stopThemeObserver()
     },
   }
 }

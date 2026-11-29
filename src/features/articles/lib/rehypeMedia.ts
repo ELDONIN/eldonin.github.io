@@ -13,7 +13,8 @@ export interface RehypeMediaOptions {
 /**
  * Для каждого img: разбирает подпись (размер), определяет вид медиа, для изображений
  * читает реальные размеры и выставляет width/height, для видео/аудио заменяет элемент
- * на video/audio с controls (раздел 16.3).
+ * на video/audio с controls, для документов (pdf) — на ссылку со скачиванием
+ * (docs/IMPLEMENTATION.md).
  */
 export function rehypeMedia(options: RehypeMediaOptions) {
   return (tree: Root) => {
@@ -23,6 +24,15 @@ export function rehypeMedia(options: RehypeMediaOptions) {
       if (typeof src !== 'string') return
 
       const kind = mediaKind(src)
+      if (kind === 'document') {
+        const rawAlt = typeof node.properties.alt === 'string' ? node.properties.alt : ''
+        const label = parseImageAlt(rawAlt).alt || src.split('/').pop() || 'document'
+        node.tagName = 'a'
+        node.properties = { href: src, download: true }
+        node.children = [{ type: 'text', value: label }]
+        return
+      }
+
       if (kind !== 'image') {
         node.tagName = kind
         node.properties = { src, controls: true }

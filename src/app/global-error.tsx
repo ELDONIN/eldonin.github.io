@@ -1,5 +1,6 @@
 'use client'
 
+import './globals.css'
 import styles from './global-error.module.css'
 
 export default function GlobalError({

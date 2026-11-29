@@ -18,7 +18,7 @@ export interface ParseOptions {
   projectSlugs: readonly string[]
 }
 
-/** Единый конвейер Markdown → hast (раздел 16.1). */
+/** Единый конвейер Markdown → hast (docs/IMPLEMENTATION.md § Markdown-конвейер статей). */
 export function parseArticle(source: string, options: ParseOptions): Root {
   if (source.startsWith('---')) throw new Error(`${options.file}: frontmatter запрещён`)
 

@@ -85,8 +85,19 @@
   line-height: 1.5;
 }
 
+/* Подсветка shiki: в разметке две палитры, выбирает их тема сайта. */
 .prose :global(pre.shiki) {
   background: var(--code-bg) !important;
+  color: var(--shiki-dark);
+}
+
+.prose :global(pre.shiki span) {
+  color: var(--shiki-dark);
+}
+
+:root[data-theme='light'] .prose :global(pre.shiki),
+:root[data-theme='light'] .prose :global(pre.shiki span) {
+  color: var(--shiki-light);
 }
 
 .prose table {
@@ -127,7 +138,7 @@
   list-style: none;
 }
 
-/* Callouts (раздел 14.5) */
+/* Callouts (docs/REQUIREMENTS.md § Дизайн) */
 .prose :global([data-callout]) {
   border: 1px solid var(--border);
   border-left-width: 4px;

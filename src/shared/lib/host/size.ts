@@ -4,7 +4,7 @@ export interface BufferSize {
   dpr: number
 }
 
-/** Размер буфера холста: ceil(css × dpr), dpr ограничен 2 (раздел 17). */
+/** Размер буфера холста: ceil(css × dpr), dpr ограничен 2 (docs/IMPLEMENTATION.md § Запуск проектов). */
 export function computeBufferSize(
   cssWidth: number,
   cssHeight: number,

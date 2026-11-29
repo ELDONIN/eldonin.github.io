@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { visit } from 'unist-util-visit'
 import type { Element } from 'hast'
@@ -49,5 +52,26 @@ describe('parseArticle: правила статей', () => {
     expect(projects).toHaveLength(1)
     expect(projects[0]?.properties).toEqual({ slug: 'a', boxHeight: 500 })
     expect(pres).toHaveLength(0)
+  })
+
+  it('медиа неподдерживаемого типа запрещено', () => {
+    expect(() => parseArticle('![x](/media_articles/a.exe)', options)).toThrow(
+      /неподдерживаемый тип медиа/,
+    )
+  })
+
+  it('pdf превращается в ссылку на документ', () => {
+    const mediaDir = mkdtempSync(path.join(tmpdir(), 'gnozila-media-'))
+    writeFileSync(path.join(mediaDir, 'doc.pdf'), '')
+    const tree = parseArticle('![Отчёт](/media_articles/doc.pdf)', { ...options, mediaDir })
+    const links: Element[] = []
+    visit(tree, 'element', (node) => {
+      if (node.tagName === 'a') links.push(node)
+    })
+    expect(links).toHaveLength(1)
+    expect(links[0]?.properties).toMatchObject({
+      href: '/media_articles/doc.pdf',
+      download: true,
+    })
   })
 })

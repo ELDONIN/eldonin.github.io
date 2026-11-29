@@ -1,7 +1,6 @@
 'use client'
 
-import { Footer } from '@/shared/ui/Footer/Footer'
-import styles from './error.module.css'
+import { ErrorScreen } from '@/shared/ui/ErrorScreen/ErrorScreen'
 
 export default function Error({
   reset,
@@ -9,15 +8,5 @@ export default function Error({
   error: Error & { digest?: string }
   reset: () => void
 }) {
-  return (
-    <div className={styles.wrap}>
-      <div className={styles.content}>
-        <p lang="en">Something went wrong</p>
-        <button lang="en" type="button" onClick={reset} className={styles.button}>
-          Try again
-        </button>
-      </div>
-      <Footer />
-    </div>
-  )
+  return <ErrorScreen reset={reset} withFooter />
 }

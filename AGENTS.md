@@ -5,9 +5,10 @@
 ## Обязательно
 
 - Требования — в `docs/REQUIREMENTS.md`, реализация — в `docs/IMPLEMENTATION.md`. При расхождении с кодом правильными считаются **требования**.
-- Единственная команда проверки — `pnpm check` (lint + typecheck + test + build). Перед завершением любой правки запускай её и добивайся нуля ошибок. Отдельных скриптов-проверок не создавай.
+- Единственная команда проверки — `pnpm check` (format:check + lint + typecheck + test + build). Перед завершением любой правки запускай её и добивайся нуля ошибок. Отдельных скриптов-проверок не создавай.
 - Не меняй `slug` существующих проектов/статей/виджетов после публикации — ломаются URL и ссылки.
-- Медиа статей — только в `public/media_articles/`, имена `^[a-z0-9][a-z0-9._-]*$`.
+- Медиа статей — только в `public/media_articles/`, имена `^[a-z0-9][a-z0-9._-]*$`. Поддерживаемые расширения: png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf; прочее — ошибка сборки.
+- Legacy-порты на vanilla JS (`src/content/projects/ascii-collection/**`, `src/content/projects/imposing-clocks/clock.ts`) допускают `// @ts-nocheck` и точечный список `@typescript-eslint/no-unsafe-*` с причиной. Blanket `/* eslint-disable */` запрещён; полная типизация — в `docs/ROADMAP.md`.
 
 ## Архитектура (слои импортов)
 
@@ -16,16 +17,16 @@ app → content → features → shared
 ```
 
 - `app` — маршруты, layout, шапка, страницы ошибок/404. Импортирует всё.
-- `content` — контент и метаданные (`projects.ts`, `widgets.ts`, `articles.meta.ts`, `links.ts`, чтение статей). Импортирует `features` и `shared`, не импортирует `app`. Код проектов `content/projects/<slug>/**` импортирует **только `shared`**.
+- `content` — контент и метаданные (`projects.ts`, `widgets.ts`, `articles.meta.ts`, `links.ts`, чтение статей). Импортирует `features` и `shared`, не импортирует `app`. Код проектов `src/content/projects/<slug>/**` импортирует **только `shared`**.
 - `features` — переиспользуемая логика (`collection`, `articles`, `links`). Импортирует только `shared`; фичи не импортируют друг друга и не импортируют `content` — нужное передаётся параметрами.
-- `shared` — общее (`CanvasHost`, `Footer`, `InView`, `PaneLoader`, `VisuallyHidden`, хуки хоста, SEO). Ничего не знает о верхних слоях.
-- `node:fs` — только в `features/articles/lib/` и `content/articles.source.ts` (выполняется при сборке).
+- `shared` — общее (`CanvasHost`, `Footer`, `InView`, `PaneLoader`, `VisuallyHidden`, `ErrorScreen`, хуки хоста, `host/palette`, `cx`, `theme`, SEO). Ничего не знает о верхних слоях.
+- `node:fs` — только в `features/articles/lib/` и `src/content/articles.source.ts` (выполняется при сборке).
 
 ## Контент
 
-- **Статья** — Markdown в `content/articles/<slug>.md`. Запрещено: frontmatter, `#` (h1), HTML, `[[wikilinks]]`. Медиа — `/media_articles/<имя>`. Встраивание проекта/виджета — ```` ```project slug=<slug> height=<px> ````.
-- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`). Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Самодостаточные legacy-приложения допустимо запускать в iframe из `public/projects/<slug>/`, если портирование в React нецелесообразно.
-- **Виджет статьи** — `content/widgets/<slug>/index.tsx` (клиентский компонент; в реестре только `slug` и `load`, без меты). Встраивается блоком ```` ```project ````, в Playground не попадает.
+- **Статья** — Markdown в `src/content/articles/<slug>.md`. Запрещено: frontmatter, `#` (h1), HTML, `[[wikilinks]]`. Медиа — `/media_articles/<имя>`. Встраивание проекта/виджета — ` ```project slug=<slug> height=<px> `.
+- **Проект (Playground)** — React-компонент. Canvas — через `shared/ui/CanvasHost` (фабрика `createSketch`); DOM/SVG — через хуки `shared/lib/host` (`useElementSize`, `useActive`), токены темы — `shared/lib/host/palette`. Прямое использование `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в `src/content/projects/**` запрещено линтером (исключение — `eslint-disable` с причиной). Legacy-проект перед встраиванием переписывается на React; iframe не используется.
+- **Виджет статьи** — `src/content/widgets/<slug>/index.tsx` (клиентский компонент; в реестре только `slug` и `load`, без меты). Встраивается блоком ` ```project `, в Playground не попадает.
 
 ## Стиль
 

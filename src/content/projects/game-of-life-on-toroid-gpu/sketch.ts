@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- WebGL-локации проверены при линковке */
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
+import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
 
 interface Vec3 {
   x: number
@@ -53,7 +54,12 @@ interface State {
   indexBuffer: WebGLBuffer | null
   indexCount: number
   resetAnim: ResetAnim | null
-  sceneMetrics: { majorRadius: number; minorRadius: number; cameraDistance: number; projectionScale: number }
+  sceneMetrics: {
+    majorRadius: number
+    minorRadius: number
+    cameraDistance: number
+    projectionScale: number
+  }
   arcballBounds: { left: number; top: number; centerX: number; centerY: number; radius: number }
   stateTextures: WebGLTexture[]
   stateFramebuffers: WebGLFramebuffer[]
@@ -96,11 +102,6 @@ const CONFIG = {
   cellCount: 2000 * 700,
   lightDirection: normalize({ x: -0.45, y: -0.9, z: 1 }),
   initialViewQuaternion: quaternionFromEuler({ x: -0.78, y: 0.3, z: 0 }),
-}
-
-function readToken(name: string): string {
-  if (typeof document === 'undefined') return ''
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
 function parseColor(value: string): [number, number, number] | null {
@@ -469,13 +470,9 @@ export function createSketch(
   resetSimulation()
   render()
 
-  const themeObserver = new MutationObserver(() => {
+  const stopThemeObserver = onThemeChange(() => {
     applyThemeBackground()
     render()
-  })
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
   })
 
   function createInitialState(): State {
@@ -538,7 +535,7 @@ export function createSketch(
   }
 
   function applyThemeBackground(): void {
-    const color = parseColor(readToken('--surface-deep'))
+    const color = parseColor(readHostTokens().scene)
     if (color) gl.clearColor(color[0], color[1], color[2], 1)
   }
 
@@ -550,7 +547,11 @@ export function createSketch(
     applyThemeBackground()
   }
 
-  function createShader(glContext: WebGLRenderingContext, type: number, source: string): WebGLShader {
+  function createShader(
+    glContext: WebGLRenderingContext,
+    type: number,
+    source: string,
+  ): WebGLShader {
     const shader = glContext.createShader(type)
     if (!shader) throw new Error('Failed to create shader.')
     glContext.shaderSource(shader, source)
@@ -633,7 +634,10 @@ export function createSketch(
     return texture
   }
 
-  function createFramebuffer(glContext: WebGLRenderingContext, texture: WebGLTexture): WebGLFramebuffer {
+  function createFramebuffer(
+    glContext: WebGLRenderingContext,
+    texture: WebGLTexture,
+  ): WebGLFramebuffer {
     const framebuffer = glContext.createFramebuffer()
     glContext.bindFramebuffer(glContext.FRAMEBUFFER, framebuffer)
     glContext.framebufferTexture2D(
@@ -643,7 +647,9 @@ export function createSketch(
       texture,
       0,
     )
-    if (glContext.checkFramebufferStatus(glContext.FRAMEBUFFER) !== glContext.FRAMEBUFFER_COMPLETE) {
+    if (
+      glContext.checkFramebufferStatus(glContext.FRAMEBUFFER) !== glContext.FRAMEBUFFER_COMPLETE
+    ) {
       throw new Error('Failed to create framebuffer for Game of Life simulation.')
     }
     return framebuffer
@@ -899,7 +905,13 @@ export function createSketch(
         for (let sx = -1; sx <= 1; sx += 1) {
           const cx = cell.i + sx * width
           const cy = cell.j + sy * height
-          if (cx + radius + 1 <= 0 || cx - radius >= width || cy + radius + 1 <= 0 || cy - radius >= height) continue
+          if (
+            cx + radius + 1 <= 0 ||
+            cx - radius >= width ||
+            cy + radius + 1 <= 0 ||
+            cy - radius >= height
+          )
+            continue
           gl.uniform2f(brushLocations.center, cx, cy)
           gl.uniform4f(brushLocations.box, cx - radius, cy - radius, size, size)
           gl.drawArrays(gl.TRIANGLES, 0, 6)
@@ -941,7 +953,8 @@ export function createSketch(
 
   function normalizeWheelDelta(event: WheelEvent): number {
     if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) return event.deltaY * 16
-    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) return event.deltaY * Math.max(state.height, 1)
+    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE)
+      return event.deltaY * Math.max(state.height, 1)
     return event.deltaY
   }
 
@@ -1454,7 +1467,7 @@ export function createSketch(
       canvas.removeEventListener('contextmenu', onContextMenu)
       canvas.removeEventListener('wheel', onWheel)
       window.removeEventListener('keydown', onKeyDown)
-      themeObserver.disconnect()
+      stopThemeObserver()
     },
   }
 }

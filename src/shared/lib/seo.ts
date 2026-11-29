@@ -19,7 +19,7 @@ export function toCanonicalPath(path: string): string {
   return cleaned.endsWith('/') ? cleaned : `${cleaned}/`
 }
 
-/** Единая сборка метаданных страницы (раздел 19). */
+/** Единая сборка метаданных страницы (docs/IMPLEMENTATION.md § SEO). */
 export function pageMetadata(input: PageMetadataInput): Metadata {
   const canonicalPath = toCanonicalPath(input.path)
   const url = `${SITE_URL}${canonicalPath}`

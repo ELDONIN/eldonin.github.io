@@ -20,18 +20,22 @@ describe('подсчёт СМИЛ', () => {
     expect(LEGACY_FIXTURES.length).toBeGreaterThan(5)
     for (const fixture of LEGACY_FIXTURES) {
       const score = scoreAnswers(answersFromString(fixture.answers))
-      expect(score.main.map((item) => item.raw), `${fixture.name}: сырые базовые`).toEqual([
-        ...fixture.mainRaw,
-      ])
-      expect(score.main.map((item) => item.t), `${fixture.name}: T базовые`).toEqual([
-        ...fixture.mainT,
-      ])
-      expect(score.extra.map((item) => item.raw), `${fixture.name}: сырые доп.`).toEqual([
-        ...fixture.extraRaw,
-      ])
-      expect(score.extra.map((item) => item.t), `${fixture.name}: T доп.`).toEqual([
-        ...fixture.extraT,
-      ])
+      expect(
+        score.main.map((item) => item.raw),
+        `${fixture.name}: сырые базовые`,
+      ).toEqual([...fixture.mainRaw])
+      expect(
+        score.main.map((item) => item.t),
+        `${fixture.name}: T базовые`,
+      ).toEqual([...fixture.mainT])
+      expect(
+        score.extra.map((item) => item.raw),
+        `${fixture.name}: сырые доп.`,
+      ).toEqual([...fixture.extraRaw])
+      expect(
+        score.extra.map((item) => item.t),
+        `${fixture.name}: T доп.`,
+      ).toEqual([...fixture.extraT])
     }
   })
 

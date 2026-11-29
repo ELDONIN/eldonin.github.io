@@ -1,7 +1,14 @@
 import { z } from 'zod'
 
-const slugSchema = z.string().min(1).max(64).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-const tagSchema = z.string().max(32).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+const slugSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+const tagSchema = z
+  .string()
+  .max(32)
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
 const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)

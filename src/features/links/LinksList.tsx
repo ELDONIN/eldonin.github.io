@@ -6,12 +6,7 @@ export function LinksList({ links }: { links: readonly LinkEntry[] }) {
     <ul className={styles.list}>
       {links.map((link) => (
         <li key={link.url}>
-          <a
-            href={link.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.item}
-          >
+          <a href={link.url} target="_blank" rel="noopener noreferrer" className={styles.item}>
             <span className={styles.title}>{link.title}</span>
             <span className={styles.desc}>{link.description}</span>
           </a>

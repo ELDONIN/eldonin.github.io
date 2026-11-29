@@ -1,7 +1,7 @@
-/* eslint-disable @next/next/no-img-element -- изображения статичны, next/image не нужен (раздел 16.8) */
+/* eslint-disable @next/next/no-img-element -- изображения статичны, next/image не нужен (docs/IMPLEMENTATION.md § Markdown-конвейер статей) */
 import type { JSX } from 'react'
 
-/** Подключён как `img`: обычный <img> с lazy loading (раздел 16.8). */
+/** Подключён как `img`: обычный <img> с lazy loading (docs/IMPLEMENTATION.md § Markdown-конвейер статей). */
 export function ArticleMedia({ src, alt, title, width, height }: JSX.IntrinsicElements['img']) {
   return (
     <img

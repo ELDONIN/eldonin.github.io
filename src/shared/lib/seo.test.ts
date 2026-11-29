@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SITE_URL } from '@/shared/config/site'
 import { pageMetadata, toCanonicalPath } from './seo'
 
 describe('toCanonicalPath', () => {
@@ -20,9 +21,14 @@ describe('toCanonicalPath', () => {
 })
 
 describe('pageMetadata', () => {
+  it('SITE_URL — абсолютный адрес без завершающего слеша', () => {
+    expect(SITE_URL).toMatch(/^https?:\/\//)
+    expect(SITE_URL.endsWith('/')).toBe(false)
+  })
+
   it('canonical — абсолютный адрес со слешем, без query', () => {
     const md = pageMetadata({ title: 'T', description: 'D', path: '/articles/a?tags=x' })
-    expect(md.alternates?.canonical).toBe('https://eldonin.github.io/articles/a/')
+    expect(md.alternates?.canonical).toBe(`${SITE_URL}/articles/a/`)
   })
 
   it('у статьи type=article', () => {

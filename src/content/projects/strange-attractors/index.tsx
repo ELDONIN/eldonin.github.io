@@ -17,7 +17,9 @@ export default function Project() {
       <CanvasHost create={create} />
       <div className={styles.label} aria-live="polite">
         <p className={styles.title}>{name}</p>
-        <p className={styles.hint}>← → / A D — switch · C — camera · LMB rotate · RMB pan · wheel zoom</p>
+        <p className={styles.hint}>
+          ← → / A D — switch · C — camera · LMB rotate · RMB pan · wheel zoom
+        </p>
       </div>
     </div>
   )

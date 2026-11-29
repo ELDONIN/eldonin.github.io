@@ -25,4 +25,3 @@ export async function ArticleBody({ slug }: { slug: string }) {
     </Prose>
   )
 }
-

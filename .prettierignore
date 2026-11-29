@@ -3,5 +3,7 @@ node_modules
 out
 references
 legacy
+public
+src/content/articles
 pnpm-lock.yaml
 next-env.d.ts

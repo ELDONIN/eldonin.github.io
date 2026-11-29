@@ -11,7 +11,11 @@ describe('parseImageAlt', () => {
   })
 
   it('без размера', () => {
-    expect(parseImageAlt('просто текст')).toEqual({ alt: 'просто текст', width: undefined, height: undefined })
+    expect(parseImageAlt('просто текст')).toEqual({
+      alt: 'просто текст',
+      width: undefined,
+      height: undefined,
+    })
   })
 
   it('| без числа игнорируется', () => {

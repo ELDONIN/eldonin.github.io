@@ -1,29 +1,6 @@
 import type { Element } from 'hast'
-import { createHighlighter, type Highlighter } from 'shiki'
+import { highlightCode, LANGS } from '../lib/highlight'
 import { Mermaid } from './Mermaid'
-
-const LANGS = [
-  'ts',
-  'tsx',
-  'js',
-  'jsx',
-  'json',
-  'css',
-  'html',
-  'bash',
-  'python',
-  'yaml',
-  'md',
-  'diff',
-  'text',
-]
-
-let highlighterPromise: Promise<Highlighter> | null = null
-
-function getHighlighter(): Promise<Highlighter> {
-  highlighterPromise ??= createHighlighter({ themes: ['github-dark'], langs: LANGS })
-  return highlighterPromise
-}
 
 function findCodeElement(node: Element | undefined): Element | undefined {
   if (!node) return undefined
@@ -55,7 +32,7 @@ function extractLanguage(node: Element | undefined): string | undefined {
   return langClass?.slice('language-'.length).toLowerCase()
 }
 
-/** Подключён как `pre`: подсвечивает код через shiki (раздел 16.6). */
+/** Подключён как `pre`: подсвечивает код через shiki (docs/IMPLEMENTATION.md). */
 export async function CodeBlock({ node }: { node?: Element }) {
   const codeEl = findCodeElement(node)
   const lang = extractLanguage(codeEl)
@@ -66,8 +43,7 @@ export async function CodeBlock({ node }: { node?: Element }) {
   }
 
   if (lang && LANGS.includes(lang)) {
-    const highlighter = await getHighlighter()
-    const html = highlighter.codeToHtml(text, { lang, theme: 'github-dark' })
+    const html = await highlightCode(text, lang)
     return <div dangerouslySetInnerHTML={{ __html: html }} />
   }
 

@@ -30,4 +30,3 @@ export function Project({ slug, height = 400 }: ProjectProps) {
     </div>
   )
 }
-

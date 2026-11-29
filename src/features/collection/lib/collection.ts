@@ -52,7 +52,7 @@ export function findEntryBySlug(
 }
 
 /** Сериализует выбранные теги в `?tags=a,b` (пустой выбор → нет параметра). */
-export function serializeTags(tags: readonly string[]): string {
+function serializeTags(tags: readonly string[]): string {
   return tags.join(',')
 }
 

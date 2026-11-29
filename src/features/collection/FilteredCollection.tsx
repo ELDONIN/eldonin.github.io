@@ -4,26 +4,26 @@ import { useMemo } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { EntryMeta } from '@/features/collection/model'
 import { CollectionList } from './CollectionList'
-import {
-  collectTags,
-  filterByTags,
-  keepKnownTags,
-  parseTagsQuery,
-  tagsQuery,
-} from './lib/collection'
+import { filterByTags, keepKnownTags, parseTagsQuery, tagsQuery } from './lib/collection'
 
 interface FilteredCollectionProps {
   entries: readonly EntryMeta[]
   basePath: string
   selectedSlug: string | null
+  /** Теги раздела считаются один раз в SplitLayout. */
+  allTags: readonly string[]
 }
 
-export function FilteredCollection({ entries, basePath, selectedSlug }: FilteredCollectionProps) {
+export function FilteredCollection({
+  entries,
+  basePath,
+  selectedSlug,
+  allTags,
+}: FilteredCollectionProps) {
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
 
-  const allTags = useMemo(() => collectTags(entries), [entries])
   const selectedTags = useMemo(
     () => keepKnownTags(parseTagsQuery(searchParams.get('tags')), allTags),
     [searchParams, allTags],

@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
 
-  /* Палитра-роли (раздел 14.1) — пепельная тёмная тема */
+  /* Палитра-роли (docs/IMPLEMENTATION.md § Вёрстка) — пепельная тёмная тема */
   --bg: #1d1d21;
   --fg: #e9e7e4;
   --muted: #a09e99;
@@ -17,7 +17,8 @@
   --surface-glow: color-mix(in srgb, var(--fg) 8%, transparent);
   --surface-top: var(--bg);
   --surface-bottom: color-mix(in srgb, var(--bg) 70%, var(--fg) 30%);
-  --surface: radial-gradient(circle at top, var(--surface-glow), transparent 28%),
+  --surface:
+    radial-gradient(circle at top, var(--surface-glow), transparent 28%),
     linear-gradient(160deg, var(--surface-top) 0%, var(--surface-bottom) 100%);
   /* Глубокий фон сцен (canvas): в тёмной теме темнее --bg */
   --surface-deep: #0e0e12;

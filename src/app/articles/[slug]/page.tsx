@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { ArticleBody } from '@/content/ArticleBody'
 import { articles } from '@/content/articles.meta'
+import { findEntryBySlug } from '@/features/collection/lib/collection'
 import { pageMetadata } from '@/shared/lib/seo'
 import styles from './page.module.css'
 
@@ -17,7 +18,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
-  const entry = articles.find((a) => a.slug === slug)
+  const entry = findEntryBySlug(articles, slug)
   if (!entry) return {}
   return pageMetadata({
     title: entry.title,
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function Page({ params }: PageProps) {
   const { slug } = await params
-  const entry = articles.find((a) => a.slug === slug)
+  const entry = findEntryBySlug(articles, slug)
   if (!entry) notFound()
   return (
     <article className={styles.article}>

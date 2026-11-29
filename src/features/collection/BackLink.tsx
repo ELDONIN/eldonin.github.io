@@ -9,7 +9,7 @@ interface BackLinkProps {
   className?: string
 }
 
-/** Ссылка «← Back» с сохранением выбранных тегов (раздел 7). */
+/** Ссылка «← Back» с сохранением выбранных тегов (docs/IMPLEMENTATION.md § Фильтрация по тегам). */
 export function BackLink({ basePath, className }: BackLinkProps) {
   const searchParams = useSearchParams()
   const tags = parseTagsQuery(searchParams.get('tags'))

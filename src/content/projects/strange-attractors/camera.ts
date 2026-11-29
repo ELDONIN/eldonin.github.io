@@ -35,11 +35,17 @@ function normalizeVector3(vector: { x: number; y: number; z: number }) {
   return { x: vector.x / length, y: vector.y / length, z: vector.z / length }
 }
 
-function crossVector3(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) {
+function crossVector3(
+  a: { x: number; y: number; z: number },
+  b: { x: number; y: number; z: number },
+) {
   return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
 }
 
-function dotVector3(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) {
+function dotVector3(
+  a: { x: number; y: number; z: number },
+  b: { x: number; y: number; z: number },
+) {
   return a.x * b.x + a.y * b.y + a.z * b.z
 }
 
@@ -132,7 +138,11 @@ function getCameraMatrix(camera: Attractor['camera']): Matrix3 {
   return camera.matrix.map((row) => row.slice())
 }
 
-function getViewPreset(view: Attractor['view']): { offsetX: number; offsetY: number; scale: number } {
+function getViewPreset(view: Attractor['view']): {
+  offsetX: number
+  offsetY: number
+  scale: number
+} {
   return { offsetX: view.offsetX, offsetY: view.offsetY, scale: view.scale }
 }
 
@@ -252,7 +262,9 @@ export function createCameraController(
     } else if (state.startVector && state.startMatrix) {
       const currentVector = projectPointerToArcball(canvas, event.clientX, event.clientY)
       const deltaRotation = buildArcballRotation(state.startVector, currentVector)
-      state.matrixOverride = orthonormalizeMatrix3(multiplyMatrix3(deltaRotation, state.startMatrix))
+      state.matrixOverride = orthonormalizeMatrix3(
+        multiplyMatrix3(deltaRotation, state.startMatrix),
+      )
     }
 
     syncCursor()

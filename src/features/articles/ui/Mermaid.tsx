@@ -1,10 +1,13 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
+import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
 import { InView } from '@/shared/ui/InView/InView'
 import styles from './Mermaid.module.css'
 
-/** Диаграмма Mermaid: исходник в <pre>, библиотека грузится лениво (раздел 16.7). */
+type MermaidApi = (typeof import('mermaid'))['default']
+
+/** Диаграмма Mermaid: исходник в <pre>, библиотека грузится лениво (docs/IMPLEMENTATION.md). */
 export function Mermaid({ code }: { code: string }) {
   return (
     <InView fallback={<pre className={styles.source}>{code}</pre>}>
@@ -13,34 +16,46 @@ export function Mermaid({ code }: { code: string }) {
   )
 }
 
+/** Палитра диаграммы повторяет токены сайта. */
+function applyTheme(mermaid: MermaidApi): void {
+  const tokens = readHostTokens()
+  const background = tokens.background || '#0e0e11'
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: 'base',
+    themeVariables: {
+      background,
+      primaryColor: background,
+      primaryTextColor: tokens.foreground || '#e6e4e0',
+      primaryBorderColor: tokens.border || '#26262b',
+      lineColor: tokens.muted || '#94928d',
+      secondaryColor: tokens.codeBackground || '#15151a',
+      tertiaryColor: background,
+    },
+  })
+}
+
 function MermaidDiagram({ code }: { code: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const ref = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string | null>(null)
+  const [render, setRender] = useState(0)
+
+  // Смена темы сайта — повод перерисовать диаграмму в новых цветах.
+  useEffect(() => {
+    return onThemeChange(() => {
+      setRender((value) => value + 1)
+    })
+  }, [])
 
   useEffect(() => {
     let cancelled = false
     async function run() {
       try {
         const mermaid = (await import('mermaid')).default
-        const root = getComputedStyle(document.documentElement)
-        const read = (name: string, fallback: string) =>
-          root.getPropertyValue(name).trim() || fallback
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: 'strict',
-          theme: 'base',
-          themeVariables: {
-            background: read('--bg', '#0e0e11'),
-            primaryColor: read('--bg', '#0e0e11'),
-            primaryTextColor: read('--fg', '#e6e4e0'),
-            primaryBorderColor: read('--border', '#26262b'),
-            lineColor: read('--muted', '#94928d'),
-            secondaryColor: read('--code-bg', '#15151a'),
-            tertiaryColor: read('--bg', '#0e0e11'),
-          },
-        })
-        const { svg } = await mermaid.render(`mermaid-${id}`, code)
+        applyTheme(mermaid)
+        const { svg } = await mermaid.render(`mermaid-${id}-${String(render)}`, code)
         if (!cancelled && ref.current) ref.current.innerHTML = svg
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e))
@@ -50,7 +65,7 @@ function MermaidDiagram({ code }: { code: string }) {
     return () => {
       cancelled = true
     }
-  }, [code, id])
+  }, [code, id, render])
 
   if (error) {
     return (

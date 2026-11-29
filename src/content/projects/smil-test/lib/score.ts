@@ -33,7 +33,11 @@ function currentAnswers(answers: Answers): readonly (Answer | undefined)[] {
   return current
 }
 
-function countKeys(current: readonly (Answer | undefined)[], yes: readonly number[], no: readonly number[]): number {
+function countKeys(
+  current: readonly (Answer | undefined)[],
+  yes: readonly number[],
+  no: readonly number[],
+): number {
   let raw = 0
   for (const n of yes) if (current[n] === 'yes') raw++
   for (const n of no) if (current[n] === 'no') raw++

@@ -1,8 +1,8 @@
-import type { ComponentType } from 'react'
+import type { Loader } from './types'
 
 export interface WidgetEntry {
   slug: string
-  load: () => Promise<{ default: ComponentType }>
+  load: Loader
 }
 
 /**

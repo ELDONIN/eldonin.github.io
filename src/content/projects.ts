@@ -67,7 +67,7 @@ export const projects = [
     },
     load: () => import('./projects/smil-test'),
   },
-    {
+  {
     meta: {
       slug: 'spoc-emulator',
       title: 'SPoC Shuttle Computer',

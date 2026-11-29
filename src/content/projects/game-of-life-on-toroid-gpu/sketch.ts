@@ -1472,6 +1472,24 @@ export function createSketch(
       canvas.removeEventListener('wheel', onWheel)
       canvas.removeEventListener('keydown', onKeyDown)
       stopThemeObserver()
+      // Контекст мог быть потерян — тогда delete* всё равно безопасны (no-op).
+      state.stateTextures.forEach((texture) => {
+        gl.deleteTexture(texture)
+      })
+      state.stateFramebuffers.forEach((framebuffer) => {
+        gl.deleteFramebuffer(framebuffer)
+      })
+      if (state.geometryBuffer) gl.deleteBuffer(state.geometryBuffer)
+      if (state.indexBuffer) gl.deleteBuffer(state.indexBuffer)
+      gl.deleteBuffer(quadBuffer)
+      gl.deleteProgram(sceneProgram)
+      gl.deleteProgram(simProgram)
+      gl.deleteProgram(flatProgram)
+      gl.deleteProgram(brushProgram)
+      state.stateTextures = []
+      state.stateFramebuffers = []
+      state.geometryBuffer = null
+      state.indexBuffer = null
     },
   }
 }

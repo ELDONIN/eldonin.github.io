@@ -25,7 +25,7 @@ export interface Sketch {
 
 export type SketchFactory = (canvas: HTMLCanvasElement, host: HostControls) => Sketch
 
-/** Создаёт <canvas> на всю область, следит за размером и крутит rAF. */
+/** Создаёт <canvas> на всю область, следит за размером, DPR и крутит rAF. */
 export function CanvasHost({ create }: { create: SketchFactory }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -34,6 +34,10 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
   const sketchRef = useRef<Sketch | null>(null)
   const reducedMotionRef = useRef(false)
   const [reducedMotion, setReducedMotion] = useState(false)
+  const [dpr, setDpr] = useState(1)
+  const [contextLost, setContextLost] = useState(false)
+  // Растёт после восстановления WebGL-контекста: sketch пересоздаётся заново.
+  const [generation, setGeneration] = useState(0)
 
   // Настройку можно переключить на лету — слушаем matchMedia, а не только старт.
   useEffect(() => {
@@ -49,8 +53,47 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
     }
   }, [])
 
+  // DPR меняется при переносе окна на другой монитор, даже если размеры не изменились.
+  useEffect(() => {
+    let query: MediaQueryList | null = null
+    const update = () => {
+      const next = window.devicePixelRatio || 1
+      setDpr(next)
+      query?.removeEventListener('change', update)
+      query = window.matchMedia(`(resolution: ${String(next)}dppx)`)
+      query.addEventListener('change', update)
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      query?.removeEventListener('change', update)
+    }
+  }, [])
+
+  // Потеря контекста: останавливаем кадры и ждём восстановления, затем пересоздаём sketch.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const onLost = (event: Event) => {
+      event.preventDefault()
+      setContextLost(true)
+    }
+    const onRestored = () => {
+      setContextLost(false)
+      setGeneration((value) => value + 1)
+    }
+    canvas.addEventListener('webglcontextlost', onLost)
+    canvas.addEventListener('webglcontextrestored', onRestored)
+    return () => {
+      canvas.removeEventListener('webglcontextlost', onLost)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
+    }
+  }, [])
+
   // Создание/уничтожение sketch.
   useEffect(() => {
+    if (contextLost) return
     const canvas = canvasRef.current
     if (!canvas) return
     reducedMotionRef.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -71,15 +114,15 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
       sketchRef.current = null
       sketch.dispose()
     }
-  }, [create])
+  }, [create, contextLost, generation])
 
-  // Размер буфера + resize (до первого кадра и при каждом изменении размера).
+  // Размер буфера + resize (до первого кадра и при каждом изменении размера или DPR).
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     // Первый прогон бывает с нулевыми размерами — ждём ResizeObserver.
     if (width === 0 || height === 0) return
-    const size = computeBufferSize(width, height, window.devicePixelRatio || 1)
+    const size = computeBufferSize(width, height, dpr)
     canvas.width = size.width
     canvas.height = size.height
     const sketch = sketchRef.current
@@ -87,15 +130,15 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
       sketch.resize({ width, height, dpr: size.dpr })
       if (reducedMotionRef.current) sketch.frame(performance.now(), 0)
     }
-  }, [width, height])
+    // generation: после пересоздания sketch нужно снова сообщить ему размер.
+  }, [width, height, dpr, generation, contextLost])
 
   // Кадры: rAF-цикл, пока блок виден и анимация разрешена.
   useEffect(() => {
-    const sketch = sketchRef.current
-    if (!active || !sketch) return
+    if (!active || contextLost) return
 
     if (reducedMotion) {
-      sketch.frame(performance.now(), 0)
+      sketchRef.current?.frame(performance.now(), 0)
       return
     }
 
@@ -103,17 +146,18 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
     let last = performance.now()
     let first = true
     const tick = (time: number) => {
+      const sketch = sketchRef.current
       const delta = first ? 0 : time - last
       first = false
       last = time
-      sketch.frame(time, delta)
+      sketch?.frame(time, delta)
       rafId = requestAnimationFrame(tick)
     }
     rafId = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(rafId)
     }
-  }, [active, reducedMotion])
+  }, [active, reducedMotion, contextLost])
 
   return (
     <div ref={containerRef} className={styles.host}>

@@ -52,6 +52,41 @@
   color: var(--fg);
 }
 
+.helpHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.helpTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.helpClose {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--fg);
+  background: transparent;
+  cursor: pointer;
+}
+
+.helpClose:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .helpClose:hover {
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+  }
+}
+
 .helpWindow dl {
   display: grid;
   grid-template-columns: max-content 1fr;

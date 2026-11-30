@@ -79,11 +79,12 @@ const nextConfig: NextConfig = {
 ## 6. Вёрстка и тема
 
 - `SplitLayout` — сетка `var(--brand-w) / 1fr`; левая колонка sticky, высота `calc(100dvh - var(--header-h))`, футер прижат к низу.
-- Правая область Playground (`app`) — `height: calc(100dvh - var(--header-h)); overflow: hidden`; проект прокручивает себя сам.
-- Мобильные — через `data-has-selection` (CSS, без JS-проверок ширины): на списке видна левая колонка, на детали — деталь и `← Back`; `.aside` получает `min-height`, футер прижат к низу.
+- Правая область Playground (`app`) — flex-колонка высотой `calc(100dvh - var(--header-h)); overflow: hidden`; `← Back` занимает `--back-h`, проект — остаток высоты через `.pane`, поэтому снизу нет пустой полосы; проект прокручивает себя сам.
+- Мобильные — через `data-has-selection` (CSS, без JS-проверок ширины): на списке видна левая колонка, на детали — `← Back` и деталь на всю оставшуюся высоту; `.aside` получает `min-height`, футер прижат к низу.
 - `--back-h` — высота мобильной кнопки «Назад»; `--brand-w` — колонка бренда, от неё же начинается контент Links на десктопе.
 - Статьи и Links прокручиваются окном. `Prose` — `max-width: 64rem`, `h2–h6` с `scroll-margin-top`.
 - `@media print`: скрываются шапка, колонка и `← Back`; высота Playground снимается.
+- 404 — центрированный под шапкой блок без карточки: крупный моно-`404`, подпись и ссылка на Playground; футер внизу, клиентского JS нет.
 - Тема: `src/shared/lib/theme.ts` — ключ `theme` в `localStorage`, `THEME_INIT_SCRIPT` в `<head>`, единый store (`getTheme`/`subscribeTheme`/`toggleTheme`) с одним `MutationObserver`, хук `useTheme` (`useSyncExternalStore`), `theme-color` из `--bg`.
 - Иконка переключателя выбирается CSS по `:root[data-theme]`; React хранит только `aria-pressed`. На `<48rem` название бренда скрыто, навигация прокручивается внутри себя.
 - Токены и их назначение — в [ARCHITECTURE.md](ARCHITECTURE.md).

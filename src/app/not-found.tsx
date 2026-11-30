@@ -7,17 +7,28 @@ export const metadata: Metadata = {
   robots: { index: false },
 }
 
+/**
+ * 404 (docs/REQUIREMENTS.md § 12): центрированный блок под шапкой, крупный код
+ * ошибки и единственный выход — Playground. Страница статическая, без клиентского JS.
+ */
 export default function NotFound() {
   return (
-    <>
-      <div className={styles.content}>
-        <h1 lang="en">Page not found</h1>
-        <p lang="en">This page does not exist.</p>
-        <Link href="/playground/" lang="en" className={styles.link}>
-          Go to Playground
-        </Link>
+    <div className={styles.wrap}>
+      <div className={styles.body}>
+        <div className={styles.inner}>
+          <p className={styles.code}>404</p>
+          <h1 className={styles.title} lang="en">
+            Page not found
+          </h1>
+          <p className={styles.text} lang="en">
+            The address may be mistyped, or the page has moved.
+          </p>
+          <Link href="/playground/" className={styles.link} lang="en">
+            Go to Playground
+          </Link>
+        </div>
       </div>
       <Footer />
-    </>
+    </div>
   )
 }

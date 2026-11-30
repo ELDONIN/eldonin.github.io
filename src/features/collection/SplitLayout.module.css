@@ -17,9 +17,25 @@
   min-width: 0;
 }
 
+/* Обёртка контента: в Playground тянется на остаток высоты под ← Back. */
+.pane {
+  min-width: 0;
+}
+
 .detailApp {
+  display: flex;
+  flex-direction: column;
   height: calc(100dvh - var(--header-h));
   overflow: hidden;
+}
+
+.detailApp > .back {
+  flex: none;
+}
+
+.detailApp > .pane {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .back {
@@ -56,10 +72,6 @@
     padding: 0 var(--space-4);
     color: var(--muted);
   }
-
-  .detailApp {
-    height: calc(100dvh - var(--header-h) - var(--back-h));
-  }
 }
 
 @media print {
@@ -69,6 +81,7 @@
   }
 
   .detailApp {
+    display: block;
     height: auto;
     overflow: visible;
   }

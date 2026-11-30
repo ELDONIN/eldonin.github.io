@@ -50,7 +50,7 @@ export function SplitLayout({ entries, basePath, children, app = false }: SplitL
       </aside>
       <section className={app ? cx(styles.detail, styles.detailApp) : styles.detail}>
         <BackLink basePath={basePath} className={styles.back} />
-        {children}
+        <div className={styles.pane}>{children}</div>
       </section>
     </div>
   )

@@ -1,10 +1,9 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { imageSize } from 'image-size'
 import { visit } from 'unist-util-visit'
 import type { Root } from 'hast'
 import { mediaKind } from './mediaKind'
-import { findVariants } from './imageVariants'
 import { parseImageAlt } from './parseImageAlt'
 
 export interface RehypeMediaOptions {
@@ -15,15 +14,10 @@ export interface RehypeMediaOptions {
  * Для каждого img: разбирает подпись (размер), определяет вид медиа, для изображений
  * читает реальные размеры и выставляет width/height, для видео/аудио заменяет элемент
  * на video/audio с controls, для документов (pdf) — на ссылку со скачиванием
- * (docs/IMPLEMENTATION.md).
+ * (docs/IMPLEMENTATION.md). Вариантов нет: один файл — одно изображение,
+ * srcset/sizes не формируются (docs/AUTHORING.md § 3).
  */
 export function rehypeMedia(options: RehypeMediaOptions) {
-  let files: string[] = []
-  try {
-    files = readdirSync(options.mediaDir)
-  } catch {
-    files = []
-  }
   return (tree: Root) => {
     visit(tree, 'element', (node) => {
       if (node.tagName !== 'img') return
@@ -69,24 +63,6 @@ export function rehypeMedia(options: RehypeMediaOptions) {
       } catch {
         naturalWidth = undefined
         naturalHeight = undefined
-      }
-
-      const variants = findVariants(files, fileName)
-      if (variants.length > 0) {
-        const entries = variants.map((variant) => ({
-          url: '/media_articles/' + variant.fileName,
-          width: variant.width,
-        }))
-        if (naturalWidth !== undefined && !entries.some((entry) => entry.width === naturalWidth)) {
-          entries.push({ url: '/media_articles/' + fileName, width: naturalWidth })
-        }
-        props.srcSet = entries
-          .map((entry) => entry.url + ' ' + String(entry.width) + 'w')
-          .join(', ')
-        props.sizes =
-          parsed.width !== undefined
-            ? String(parsed.width) + 'px'
-            : '(max-width: 48rem) 100vw, 64rem'
       }
 
       if (parsed.width !== undefined && parsed.height !== undefined) {

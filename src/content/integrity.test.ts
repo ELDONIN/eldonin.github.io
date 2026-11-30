@@ -122,6 +122,13 @@ describe('целостность контента', () => {
     }
   })
 
+  it('вариантов изображений нет: один файл — одно изображение', () => {
+    const variants = readdirSync(MEDIA_DIR).filter((name) =>
+      /-\d+w[.](?:png|jpe?g|webp|avif)$/i.test(name),
+    )
+    expect(variants, 'варианты <имя>-<ширина>w.<ext> не создаются').toEqual([])
+  })
+
   it('файлы в public/ не крупнее 50 МБ', () => {
     for (const file of walk(path.join(ROOT, 'public'))) {
       const size = statSync(file).size

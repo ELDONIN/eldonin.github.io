@@ -13,7 +13,7 @@
 | Стили             | CSS Modules + токены в `src/app/globals.css`                                                                                                              |
 | Контент           | Markdown через `unified`; метаданные — zod                                                                                                                |
 | Статьи            | `remark-parse`, `remark-gfm`, `remark-math`, `remark-rehype`, `rehype-slug`, `rehype-katex`, `rehype-callouts`, `hast-util-to-jsx-runtime`, `server-only` |
-| Медиа             | `image-size`, собственные `rehypeMedia`/`imageVariants`                                                                                                   |
+| Медиа             | `image-size`, собственный `rehypeMedia`                                                                                                                   |
 | Код               | `shiki` (на сервере при сборке)                                                                                                                           |
 | Диаграммы         | `mermaid` (клиент, лениво)                                                                                                                                |
 | Карты             | `leaflet` (клиент, лениво)                                                                                                                                |
@@ -117,7 +117,7 @@ remarkParse
 ```
 
 - Frontmatter, h1, HTML и wikilinks запрещены; ошибка указывает файл и строку.
-- `remarkArticleRules` проверяет блок `project`, медиа и ссылки; `rehypeMedia` подставляет размеры через `image-size`, `srcset`/`sizes` — через варианты `<имя>-<ширина>w.<ext>`.
+- `remarkArticleRules` проверяет блок `project`, медиа и ссылки; `rehypeMedia` подставляет реальные размеры через `image-size`. Респонсивных вариантов нет: одно изображение — один файл, `srcset`/`sizes` не формируются ([AUTHORING.md](AUTHORING.md)).
 - `rehypeFixMathml` чинит MathML после KaTeX: оператор в индексе (`\min`, `\max`) не должен давать лишних детей у `msub`/`msup`.
 - `rehype-slug` даёт заголовкам `id`; `rehype-callouts` — Obsidian-тема.
 - Компоненты разметки: `pre → CodeBlock`, `img → ArticleMedia`, `gnozila-project → Project`.

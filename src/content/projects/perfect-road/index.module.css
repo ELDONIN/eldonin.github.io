@@ -1,0 +1,269 @@
+/* Проект Playground: только токены сайта, один брейкпоинт 48rem. */
+
+.root {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Не даём вложенному scroll-контейнеру раздувать document.scrollHeight */
+  contain: paint;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+
+.stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  background: var(--surface-deep);
+}
+
+.sceneWrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+}
+
+.scene {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Панель внизу: сцена занимает всю ширину и показывает больше дороги. */
+.panel {
+  flex: 0 0 auto;
+  max-height: 44%;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.controlsColumn {
+  flex: 2 1 16rem;
+  min-width: 0;
+}
+
+.editorColumn {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+/* --- Панель управления --- */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.families {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.family {
+  min-height: 1.75rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.familyActive {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 3.75rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fieldLabel {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.fieldValue {
+  color: var(--fg);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* --- Превью колеса, редактор и метрики --- */
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-deep);
+}
+
+.previewSvg {
+  display: block;
+  width: 100%;
+  max-width: 14rem;
+  height: auto;
+}
+
+/* Подложка превью: прозрачная, но ловит pointerdown по всей области. */
+.previewSurface {
+  fill: transparent;
+  pointer-events: all;
+}
+
+/* Прокрутку пальцем отключаем только у редактора кастомной формы. */
+.previewInteractive {
+  touch-action: none;
+}
+
+/* Точка на ободе: мелкая, захват идёт по ближайшей точке. */
+.handle {
+  fill: var(--accent);
+  cursor: grab;
+}
+
+.handleActive {
+  fill: var(--fg);
+  cursor: grabbing;
+}
+
+.editorHint {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.hint {
+  flex: 1 1 100%;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+/* --- Сцена --- */
+
+.ground {
+  fill: color-mix(in srgb, var(--fg) 7%, transparent);
+  stroke: none;
+}
+
+.surface {
+  fill: none;
+  stroke: color-mix(in srgb, var(--fg) 85%, transparent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.axleLine {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 6 6;
+  vector-effect: non-scaling-stroke;
+}
+
+.gauge {
+  stroke: color-mix(in srgb, var(--accent) 70%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.contact {
+  fill: var(--accent);
+}
+
+.rim {
+  fill: color-mix(in srgb, var(--fg) 9%, transparent);
+  stroke: var(--fg);
+  stroke-width: 1.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.rimBad {
+  fill: color-mix(in srgb, var(--callout-danger) 12%, transparent);
+  stroke: var(--callout-danger);
+}
+
+.hub {
+  fill: var(--fg);
+}
+
+@media (hover: hover) {
+  .family:hover {
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--fg) 45%, transparent);
+  }
+
+  .handle:hover {
+    fill: var(--fg);
+  }
+}
+
+/* breakpoint: 48rem, см. docs/IMPLEMENTATION.md § Вёрстка */
+@media (max-width: 48rem) {
+  .stage {
+    min-height: 8rem;
+  }
+
+  .panel {
+    max-height: 58%;
+    gap: var(--space-3);
+    padding: var(--space-3);
+  }
+
+  .controlsColumn,
+  .editorColumn {
+    flex: 1 1 100%;
+  }
+
+  /* Крупнее превью — крупнее точки и удобнее попадать пальцем. */
+  .previewSvg {
+    max-width: 16rem;
+  }
+}
+
+@media print {
+  .panel {
+    display: none;
+  }
+}

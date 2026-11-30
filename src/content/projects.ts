@@ -78,6 +78,17 @@ export const projects = [
     },
     load: () => import('./projects/spoc-emulator'),
   },
+  {
+    meta: {
+      slug: 'perfect-road',
+      title: 'Perfect Road',
+      description: 'Дорога, по которой колесо заданной геометрии катится с ровной осью',
+      createDate: '2026-12-01',
+      updateDate: '2026-12-01',
+      tags: ['visualization'],
+    },
+    load: () => import('./projects/perfect-road'),
+  },
 ] as const satisfies readonly ProjectEntry[]
 
 export type ProjectSlug = (typeof projects)[number]['meta']['slug']

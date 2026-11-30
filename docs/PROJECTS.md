@@ -112,5 +112,6 @@ src/content/projects/<slug>/
 - [SMIL test](projects/smil-test.md) — вопросы, шкалы, профиль, `localStorage`.
 - [SPoC emulator](projects/spoc-emulator.md) — v86, загрузка образа, `paceBoot`.
 - [Parasocial Silly Cat](projects/parasocial-silly-cat.md) — AudioContext после жеста, ленивые ассеты.
+- [Perfect Road](projects/perfect-road.md) — радиус-функция колеса → дорога, проверка клиренса, SVG-сцена.
 
 Общие правила выше важнее деталей конкретного проекта.

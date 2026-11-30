@@ -93,3 +93,29 @@ describe('границы слоёв', () => {
     expect(violations).toEqual([])
   })
 })
+
+/** Сторонние npm-пакеты, разрешённые проектам и виджетам (docs/ARCHITECTURE.md). */
+const ALLOWED_PACKAGES = new Set(['leaflet', 'react', 'react-dom'])
+
+function packageNameOf(spec: string): string {
+  const parts = spec.split('/')
+  return spec.startsWith('@') ? parts.slice(0, 2).join('/') : (parts[0] ?? spec)
+}
+
+describe('сторонние пакеты в проектах и виджетах', () => {
+  it('импортируются только пакеты из allowlist', () => {
+    const violations: string[] = []
+    for (const file of walk(SRC)) {
+      const from = layerOf(file)
+      if (!from) continue
+      if (!from.startsWith('content/projects/') && !from.startsWith('content/widgets/')) continue
+      for (const spec of importsOf(file)) {
+        if (spec.startsWith('.') || spec.startsWith('@/')) continue
+        if (!ALLOWED_PACKAGES.has(packageNameOf(spec))) {
+          violations.push(`${path.relative(ROOT, file)}: ${spec}`)
+        }
+      }
+    }
+    expect(violations).toEqual([])
+  })
+})

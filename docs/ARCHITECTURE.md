@@ -8,19 +8,21 @@
 app → content → features → shared
 ```
 
-| Слой                          | Может импортировать             | Не может импортировать                      |
-| ----------------------------- | ------------------------------- | ------------------------------------------- |
-| `src/app`                     | всё                             | —                                           |
-| `src/content`                 | `content`, `features`, `shared` | `app`                                       |
-| `src/content/projects/<slug>` | `shared`, файлы своего проекта  | `app`, `content`, `features`, чужие проекты |
-| `src/content/widgets/<slug>`  | `shared`, файлы своего виджета  | `app`, `content`, `features`, чужие виджеты |
-| `src/features/<name>`         | `shared`, файлы своей фичи      | `app`, `content`, другие фичи               |
-| `src/shared`                  | `shared`                        | `app`, `content`, `features`                |
+| Слой                          | Может импортировать                                     | Не может импортировать                      |
+| ----------------------------- | ------------------------------------------------------- | ------------------------------------------- |
+| `src/app`                     | всё                                                     | —                                           |
+| `src/content`                 | `content`, `features`, `shared`                         | `app`                                       |
+| `src/content/projects/<slug>` | `shared`, файлы своего проекта, npm-пакеты из allowlist | `app`, `content`, `features`, чужие проекты |
+| `src/content/widgets/<slug>`  | `shared`, файлы своего виджета, npm-пакеты из allowlist | `app`, `content`, `features`, чужие виджеты |
+| `src/features/<name>`         | `shared`, файлы своей фичи                              | `app`, `content`, другие фичи               |
+| `src/shared`                  | `shared`                                                | `app`, `content`, `features`                |
 
 Правила проверяются двумя способами:
 
 - ESLint `@typescript-eslint/no-restricted-imports` — для alias-импортов `@/...`;
 - `src/architecture.test.ts` — для относительных импортов и для случаев, которые не видит ESLint.
+
+Сторонние библиотеки проектов и виджетов — npm-пакеты из allowlist (`react`, `react-dom`, `leaflet`) в `src/architecture.test.ts`. Копия библиотеки в `public/` допустима только для пропатченных или непубликуемых файлов (v86 в `spoc-emulator`).
 
 Тестовые файлы (`*.test.ts`, `*.test.tsx`) исключены из проверки слоёв: тесты могут импортировать проверяемый код и читать ФС.
 

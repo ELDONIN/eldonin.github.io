@@ -1,11 +1,12 @@
 'use client'
 
+import type { Map as LeafletMap } from 'leaflet'
 import { useEffect, useRef, useState } from 'react'
 import { formatCoordinate } from '../lib/time'
 import { loadLeaflet } from '../lib/leaflet'
-import type { LeafletMap } from '../lib/leaflet'
 import type { Coordinates } from '../lib/sun'
 import { s } from './classes'
+import 'leaflet/dist/leaflet.css'
 
 interface LocationMapProps {
   open: boolean
@@ -72,8 +73,9 @@ export function LocationMap({ open, location, onPick, onClose }: LocationMapProp
       })
 
       timer = window.setTimeout(() => {
-        map?.invalidateSize()
-        map?.setView([location.lat, location.lon], map.getZoom(), { animate: false })
+        if (!map) return
+        map.invalidateSize()
+        map.setView([location.lat, location.lon], map.getZoom(), { animate: false })
       }, 0)
     })
 

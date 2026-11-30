@@ -1,76 +1,21 @@
-/** Минимальная обёртка над Leaflet, который лежит в public/projects/imposing-clocks. */
+/**
+ * Leaflet из npm-пакета: библиотеке нужен `window`, поэтому её грузим лениво
+ * и только в браузере (docs/PROJECTS.md, docs/projects/imposing-clocks.md).
+ */
 
-export interface LatLng {
-  lat: number
-  lng: number
-}
+export type LeafletApi = typeof import('leaflet')
 
-export interface LeafletMouseEvent {
-  latlng: LatLng
-}
+type LeafletModule = LeafletApi & { default?: LeafletApi }
 
-export interface LeafletMap {
-  remove(): void
-  invalidateSize(): void
-  setView(center: [number, number], zoom: number, options?: { animate?: boolean }): void
-  getZoom(): number
-  on(event: 'click', handler: (event: LeafletMouseEvent) => void): void
-}
+let loader: Promise<LeafletApi | null> | null = null
 
-export interface LeafletMarker {
-  addTo(map: LeafletMap): LeafletMarker
-  setLatLng(latlng: [number, number]): void
-}
-
-export interface LeafletLayer {
-  addTo(map: LeafletMap): LeafletLayer
-}
-
-export interface LeafletNamespace {
-  map(element: HTMLElement, options: Record<string, unknown>): LeafletMap
-  tileLayer(url: string, options: Record<string, unknown>): LeafletLayer
-  marker(latlng: [number, number], options: Record<string, unknown>): LeafletMarker
-  divIcon(options: Record<string, unknown>): unknown
-}
-
-declare global {
-  interface Window {
-    L?: LeafletNamespace
-  }
-}
-
-const BASE = '/projects/imposing-clocks'
-let loader: Promise<LeafletNamespace | null> | null = null
-
-function loadStylesheet(href: string): void {
-  if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) return
-  const link = document.createElement('link')
-  link.rel = 'stylesheet'
-  link.href = href
-  document.head.append(link)
-}
-
-function loadScript(href: string): Promise<LeafletNamespace | null> {
-  return new Promise((resolve) => {
-    const script = document.createElement('script')
-    script.src = href
-    script.onload = () => {
-      resolve(window.L ?? null)
-    }
-    script.onerror = () => {
-      console.error(`Не удалось загрузить Leaflet: ${script.src}`)
-      resolve(null)
-    }
-    document.head.append(script)
-  })
-}
-
-export function loadLeaflet(): Promise<LeafletNamespace | null> {
+export function loadLeaflet(): Promise<LeafletApi | null> {
   if (typeof window === 'undefined') return Promise.resolve(null)
-  if (window.L) return Promise.resolve(window.L)
-  if (loader) return loader
-
-  loadStylesheet(`${BASE}/leaflet/leaflet.css`)
-  loader = loadScript(`${BASE}/leaflet/leaflet.js`)
+  loader ??= import('leaflet')
+    .then((module: LeafletModule) => module.default ?? module)
+    .catch((error: unknown) => {
+      console.error('Не удалось загрузить Leaflet', error)
+      return null
+    })
   return loader
 }

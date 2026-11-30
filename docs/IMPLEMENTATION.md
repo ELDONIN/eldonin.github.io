@@ -16,6 +16,7 @@
 | Медиа             | `image-size`, собственные `rehypeMedia`/`imageVariants`                                                                                                   |
 | Код               | `shiki` (на сервере при сборке)                                                                                                                           |
 | Диаграммы         | `mermaid` (клиент, лениво)                                                                                                                                |
+| Карты             | `leaflet` (клиент, лениво)                                                                                                                                |
 | Тесты             | Vitest                                                                                                                                                    |
 | Линт/формат       | ESLint + `typescript-eslint` (`strict-type-checked`), Prettier                                                                                            |
 | Валидация         | `zod` (devDependency)                                                                                                                                     |
@@ -132,6 +133,8 @@ remarkParse
 - Прямые `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` запрещены линтером в `src/content/projects/**` и `src/content/widgets/**`.
 - Встраивание в статью — `<Project slug height />` внутри `InView` (`rootMargin: 200px`); после первого появления блок не размонтируется.
 - Проект не обращается к серверу; внешние данные — клиентский `fetch` или файлы в `public/`.
+- Сторонние библиотеки проектов — npm-пакеты из allowlist `src/architecture.test.ts`; грузятся ленивым `import()` в эффекте, стили пакета импортируются в клиентском компоненте.
+- Лицензии сторонних npm-пакетов перечислены в `public/THIRD_PARTY_NOTICES.txt`: минификатор вырезает `@preserve`-заголовки, поэтому notice живёт отдельным файлом в публикации.
 - Legacy-политика: в Playground и статью попадает только React-версия; iframe не используется. Промежуточный vanilla-этап — локально, вне коммита.
 - Тяжёлые проекты грузятся через `next/dynamic` (`ssr: false`) и `PaneLoader`; SPoC дополнительно грузит v86/образ параллельно.
 - `spoc-emulator` принимает клавиши только при фокусе внутри экрана; остальные canvas/terminal-проекты слушают `window`.

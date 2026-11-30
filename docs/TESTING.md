@@ -10,7 +10,7 @@
 | Манифесты    | `src/content/meta.test.ts`      | zod-схемы, закрытые словари тегов, уникальность `title`/`slug`, нормализация URL                      |
 | Целостность  | `src/content/integrity.test.ts` | папки ↔ слаги, статьи проходят парсер, медиа, внутренние ссылки и якоря, `.nojekyll`, лимит 50 МБ     |
 | Статика      | `src/app/build.test.ts`         | после `pnpm build`: редирект `/`, страницы контента, локальные ассеты во всех HTML                    |
-| Архитектура  | `src/architecture.test.ts`      | слои `app → content → features → shared`, включая относительные импорты                               |
+| Архитектура  | `src/architecture.test.ts`      | слои `app → content → features → shared`, относительные импорты, allowlist npm-пакетов в проектах     |
 | Документация | `src/content/docs.test.ts`      | токены, шаги конвейера, теги, расширения медиа, ссылки и якоря в docs                                 |
 
 Тесты читают реальные файлы через `node:fs`; это разрешено для `*.test.ts` (см. [ARCHITECTURE.md](ARCHITECTURE.md)).

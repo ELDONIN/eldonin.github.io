@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
+import type { Element } from 'hast'
+import { visit } from 'unist-util-visit'
 import { describe, expect, it } from 'vitest'
 import { parseArticle } from '@/features/articles/lib/parse'
 import { articles } from './articles.meta'
@@ -58,6 +60,60 @@ describe('целостность контента', () => {
         }),
       ).not.toThrow()
     }
+  })
+
+  it('внутренние ссылки статей ведут на существующие записи и якоря', () => {
+    const trees = new Map<string, ReturnType<typeof parseArticle>>()
+    for (const article of articles) {
+      const source = readFileSync(path.join(ARTICLES_DIR, `${article.slug}.md`), 'utf8')
+      trees.set(
+        article.slug,
+        parseArticle(source, {
+          file: `${article.slug}.md`,
+          mediaDir: MEDIA_DIR,
+          projectSlugs: [...projects.map((p) => p.meta.slug), ...widgets.map((w) => w.slug)],
+        }),
+      )
+    }
+
+    const ids = new Map<string, Set<string>>()
+    for (const [slug, tree] of trees) {
+      const set = new Set<string>()
+      visit(tree, 'element', (node: Element) => {
+        const id = node.properties['id']
+        if (typeof id === 'string') set.add(id)
+      })
+      ids.set(slug, set)
+    }
+
+    const violations: string[] = []
+    for (const article of articles) {
+      const source = readFileSync(path.join(ARTICLES_DIR, `${article.slug}.md`), 'utf8')
+      for (const match of source.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)) {
+        const href = match[1] ?? ''
+        if (/^(https?:|mailto:|\/media_articles\/)/.test(href)) continue
+        const [rawPath = '', anchor] = href.split('#')
+        if (rawPath === '') {
+          if (anchor && !ids.get(article.slug)?.has(anchor)) {
+            violations.push(`${article.slug}.md: #${anchor}`)
+          }
+          continue
+        }
+        const parts = rawPath.split(/[?#]/)[0]?.split('/').filter(Boolean) ?? []
+        const [kind, slug] = parts
+        if (kind === 'articles' && slug) {
+          if (!trees.has(slug)) violations.push(`${article.slug}.md: ${href} (нет статьи)`)
+          else if (anchor && !ids.get(slug)?.has(anchor)) {
+            violations.push(`${article.slug}.md: ${href} (нет якоря)`)
+          }
+        } else if (kind === 'playground' && slug) {
+          if (!projects.some((project) => project.meta.slug === slug)) {
+            violations.push(`${article.slug}.md: ${href} (нет проекта)`)
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([])
   })
 
   it('имена файлов медиа соответствуют правилу', () => {

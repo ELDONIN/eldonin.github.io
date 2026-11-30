@@ -20,6 +20,17 @@ function newestMtime(target: string): number {
   return newest
 }
 
+function htmlFiles(dir: string): string[] {
+  const result: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('_') || entry.name.startsWith('.')) continue
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) result.push(...htmlFiles(full))
+    else if (entry.name.endsWith('.html')) result.push(full)
+  }
+  return result
+}
+
 const buildMtime = existsSync(INDEX) ? statSync(INDEX).mtimeMs : 0
 const sourceMtime = Math.max(
   newestMtime(path.join(ROOT, 'src')),
@@ -61,12 +72,17 @@ describe.skipIf(buildMtime === 0 || stale)('статическая сборка'
   })
 
   it('все локальные ссылки на ассеты ведут на существующие файлы', () => {
-    const html = readFileSync(INDEX, 'utf8')
-    for (const match of html.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)) {
-      const ref = match[1]
-      if (ref === undefined) continue
-      const file = path.join(OUT, ref.replace(/^\//, ''))
-      expect(existsSync(file) || existsSync(path.join(file, 'index.html')), ref).toBe(true)
+    for (const htmlPath of htmlFiles(OUT)) {
+      const html = readFileSync(htmlPath, 'utf8')
+      for (const match of html.matchAll(/(?:src|href)="(\/[^"#?]+)"/g)) {
+        const ref = match[1]
+        if (ref === undefined) continue
+        const file = path.join(OUT, decodeURIComponent(ref).replace(/^\//, ''))
+        expect(
+          existsSync(file) || existsSync(path.join(file, 'index.html')),
+          `${path.relative(OUT, htmlPath)}: ${ref}`,
+        ).toBe(true)
+      }
     }
   })
 })

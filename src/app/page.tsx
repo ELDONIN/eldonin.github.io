@@ -10,7 +10,7 @@ export const metadata = pageMetadata({
 })
 
 /**
- * Корень сайта — статический редирект на Playground (docs/REQUIREMENTS.md § Страницы).
+ * Корень сайта — статический редирект на Playground (docs/REQUIREMENTS.md § 1. Общее).
  * `redirect()` в статическом экспорте даёт пустую страницу ошибки до гидрации,
  * поэтому редирект задан мета-тегом: он работает и без JavaScript.
  */

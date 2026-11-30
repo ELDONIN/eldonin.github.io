@@ -1,4 +1,4 @@
-/** Общие типы ASCII-коллекции (docs/IMPLEMENTATION.md § Запуск проектов). */
+/** Общие типы ASCII-коллекции (docs/PROJECTS.md). */
 
 import type { CSSProperties } from 'react'
 

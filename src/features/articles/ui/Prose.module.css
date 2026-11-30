@@ -138,7 +138,7 @@
   list-style: none;
 }
 
-/* Callouts (docs/REQUIREMENTS.md § Дизайн) */
+/* Callouts (docs/REQUIREMENTS.md § 3. Дизайн и темы) */
 .prose :global([data-callout]) {
   border: 1px solid var(--border);
   border-left-width: 4px;

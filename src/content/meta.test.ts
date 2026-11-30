@@ -3,7 +3,7 @@ import { normalizeUrl } from '@/features/links/lib/normalizeUrl'
 import { articles } from './articles.meta'
 import { links } from './links'
 import { projects } from './projects'
-import { entryMetaSchema, linkEntrySchema } from './schema'
+import { articleMetaSchema, linkEntrySchema, projectMetaSchema } from './schema'
 
 describe('манифесты контента', () => {
   it('списки непустые', () => {
@@ -14,14 +14,14 @@ describe('манифесты контента', () => {
 
   it('проекты проходят схему', () => {
     for (const p of projects) {
-      const result = entryMetaSchema.safeParse(p.meta)
+      const result = projectMetaSchema.safeParse(p.meta)
       expect(result.success, JSON.stringify(result.error?.issues)).toBe(true)
     }
   })
 
   it('статьи проходят схему', () => {
     for (const a of articles) {
-      const result = entryMetaSchema.safeParse(a)
+      const result = articleMetaSchema.safeParse(a)
       expect(result.success, JSON.stringify(result.error?.issues)).toBe(true)
     }
   })

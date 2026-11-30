@@ -34,7 +34,7 @@ export default [
   {
     // AGENTS.md: проекты не крутят собственные rAF/ResizeObserver/IntersectionObserver —
     // для этого есть CanvasHost, useElementSize и useActive. Исключения — построчно, с причиной.
-    files: ['src/content/projects/**/*.{ts,tsx}'],
+    files: ['src/content/projects/**/*.{ts,tsx}', 'src/content/widgets/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',
@@ -65,6 +65,120 @@ export default [
           selector: "NewExpression[callee.property.name='IntersectionObserver']",
           message:
             'В проектах используйте useActive/InView, а не прямой IntersectionObserver (AGENTS.md).',
+        },
+      ],
+    },
+  },
+  // AGENTS.md: слои app → content → features → shared. Нижние слои не знают о верхних.
+  {
+    files: ['src/shared/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*', '@/content/*', '@/features/*'],
+              message: 'shared не импортирует верхние слои (AGENTS.md, docs/ARCHITECTURE.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/features/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*', '@/content/*'],
+              message: 'features импортирует только shared и себя (AGENTS.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/features/collection/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*', '@/content/*', '@/features/articles/*', '@/features/links/*'],
+              message: 'Фичи не импортируют друг друга (AGENTS.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/features/articles/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*', '@/content/*', '@/features/collection/*', '@/features/links/*'],
+              message: 'Фичи не импортируют друг друга (AGENTS.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/features/links/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*', '@/content/*', '@/features/collection/*', '@/features/articles/*'],
+              message: 'Фичи не импортируют друг друга (AGENTS.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/content/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*'],
+              message: 'content не импортирует app (AGENTS.md).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/content/projects/**/*.{ts,tsx}', 'src/content/widgets/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/app/*', '@/content/*', '@/features/*'],
+              message:
+                'Код проекта/виджета импортирует только shared (AGENTS.md, docs/PROJECTS.md).',
+            },
+          ],
         },
       ],
     },

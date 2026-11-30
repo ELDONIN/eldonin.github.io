@@ -5,6 +5,9 @@ const AUDIO = new Set(['mp3', 'ogg', 'wav', 'm4a'])
 const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg'])
 const DOCUMENT = new Set(['pdf'])
 
+/** Полный список поддерживаемых расширений (docs/AUTHORING.md). */
+export const SUPPORTED_MEDIA_EXTENSIONS = [...IMAGE, ...VIDEO, ...AUDIO, ...DOCUMENT].sort()
+
 /** Расширение файла без точки и без query/fragment, в нижнем регистре. */
 export function mediaExtension(url: string): string {
   const clean = url.split(/[?#]/)[0] ?? ''

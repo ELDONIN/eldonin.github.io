@@ -70,7 +70,7 @@
 ### Источники
 1. https://pravoslavie58region.ru/index.php?loc=pobeda2009-sekta.htm
 2. https://www.youtube.com/watch?v=Tc4kADdLKRA
-3. https://www.penzainform.ru/news/social/2015/06/02/v_poselke_pobeda_zavershen_snos_zdanij_mihajlovskoj_obiteli.html?utm_source=chatgpt.com
+3. https://www.penzainform.ru/news/social/2015/06/02/v_poselke_pobeda_zavershen_snos_zdanij_mihajlovskoj_obiteli.html
 
 ### Артефакты обители
 Участники Михайловской обители выпускали книги, одна из которых — «Придите ко Мне все труждающиеся…».

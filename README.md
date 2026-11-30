@@ -89,6 +89,7 @@ Gnozila/
 
 - **Проект (Playground):** создай `src/content/projects/<slug>/index.tsx` (`export default function Project()`), зарегистрируй в `src/content/projects.ts`, ассеты положи в `public/projects/<slug>/`.
 - **Статья:** добавь `src/content/articles/<slug>.md` и запись в `src/content/articles.meta.ts`. Без frontmatter, без `#` (h1), без HTML, без `[[wikilinks]]`; медиа — `/media_articles/<имя>` (файл — в `public/media_articles/`; поддерживаются png, jpg, jpeg, gif, webp, avif, svg, mp4, webm, mp3, ogg, wav, m4a, pdf).
+- **Адаптивные картинки:** рядом с растровым файлом можно положить варианты `<имя>-<ширина>w.<ext>` (например, `cwebp -q 80 -resize 640 0 ...`); конвейер соберёт `srcset`/`sizes`, исходник останется в наборе. Для текущей статьи уже есть `20261026_h8bpoyya-640w.webp`.
 - **Ссылка:** добавь запись в `src/content/links.ts`.
 - **Виджет статьи:** `src/content/widgets/<slug>/index.tsx` + реестр `src/content/widgets.ts`; в статью вставляется блоком ` ```project slug=<slug> height=<px> `.
 

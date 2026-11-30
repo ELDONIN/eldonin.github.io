@@ -19,6 +19,7 @@ import {
   type Coordinates,
   type SunTimes,
 } from '../lib/sun'
+import { readSun, readZone, writeSun, writeZone } from '../lib/sunCache'
 import { LocationMap } from './LocationMap'
 import { s } from './classes'
 
@@ -45,10 +46,26 @@ export function SunriseSunsetClock({ mapOpen, onMapOpenChange }: SunriseSunsetCl
 
   useEffect(() => {
     const controller = new AbortController()
+    let storage: Storage | null = null
+    try {
+      storage = window.sessionStorage
+    } catch {
+      storage = null
+    }
     void (async () => {
       try {
-        const timeZone = await getTimeZone(location.lat, location.lon, controller.signal)
+        let timeZone = storage ? readZone(storage, location) : null
+        if (!timeZone) {
+          timeZone = await getTimeZone(location.lat, location.lon, controller.signal)
+          if (controller.signal.aborted) return
+          if (storage) writeZone(storage, location, timeZone)
+        }
         const date = getDateStringInTimeZone(timeZone)
+        const cached = storage ? readSun(storage, location, date) : null
+        if (cached) {
+          if (!controller.signal.aborted) setSun(cached)
+          return
+        }
         const times = await getSunTimes(
           location.lat,
           location.lon,
@@ -56,7 +73,9 @@ export function SunriseSunsetClock({ mapOpen, onMapOpenChange }: SunriseSunsetCl
           timeZone,
           controller.signal,
         )
-        if (!controller.signal.aborted) setSun(times)
+        if (controller.signal.aborted) return
+        setSun(times)
+        if (storage) writeSun(storage, location, date, times)
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return
         if (!controller.signal.aborted) setSun(fallbackSunTimes(sun.timeZone))

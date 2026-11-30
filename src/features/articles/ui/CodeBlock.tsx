@@ -1,3 +1,4 @@
+import 'server-only'
 import type { Element } from 'hast'
 import { highlightCode, LANGS } from '../lib/highlight'
 import { Mermaid } from './Mermaid'

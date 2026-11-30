@@ -101,7 +101,7 @@ export default function Project() {
 
   return (
     <div className={s('clock-root')}>
-      <main className={s('stage')}>
+      <div className={s('stage')}>
         <section className={s('clock-view')}>
           {index === 0 ? (
             <SunriseSunsetClock mapOpen={mapOpen} onMapOpenChange={setMapOpen} />
@@ -115,7 +115,7 @@ export default function Project() {
             <OrbitClock />
           )}
         </section>
-      </main>
+      </div>
       <aside className={s('clock-caption')} aria-live="polite">
         <h2 className={s('clock-caption-title')}>{current.title}</h2>
         <p className={s('clock-caption-hint')}>

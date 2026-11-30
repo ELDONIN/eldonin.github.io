@@ -76,6 +76,10 @@ export default function Project() {
     let patEpoch = 0
     let meowSource: AudioBufferSourceNode | null = null
     let eekSource: AudioBufferSourceNode | null = null
+    let cancelled = false
+    let soundsRequested = false
+    let eekRequested = false
+    let meowPending = false
 
     const timers = {
       cat: new Set<ReturnType<typeof setTimeout>>(),
@@ -112,12 +116,17 @@ export default function Project() {
     const sounds = new Map<string, AudioBuffer>()
     const imgUrls = new WeakMap<HTMLImageElement, string>()
 
-    const AC =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    const actx = AC ? new AC() : null
-    function unlockAudio(): void {
+    // AudioContext создаётся только после жеста: до клика звук всё равно заблокирован.
+    let actx: AudioContext | null = null
+    function ensureAudio(): AudioContext | null {
+      if (!actx) {
+        const AC =
+          window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        actx = AC ? new AC() : null
+      }
       if (actx && actx.state !== 'running') actx.resume().catch(() => {})
+      return actx
     }
 
     function fail(src: string): Error {
@@ -177,16 +186,44 @@ export default function Project() {
     }
 
     async function loadSound(src: string): Promise<void> {
-      if (!actx) return
+      const ctx = actx
+      if (!ctx) return
       try {
         const res = await fetch(src)
         if (!res.ok) throw new Error('bad status')
         const buf = await res.arrayBuffer()
-        const decoded = await actx.decodeAudioData(buf)
+        const decoded = await ctx.decodeAudioData(buf)
         sounds.set(src, decoded)
       } catch {
         throw fail(src)
       }
+    }
+
+    function loadSounds(): void {
+      if (soundsRequested) return
+      soundsRequested = true
+      const jobs = MEOWS.map((src) => loadSound(src).catch(() => {}))
+      void Promise.allSettled(jobs).then(() => {
+        if (cancelled || !meowPending || mode === 'loading') return
+        playMeow()
+      })
+      loadSound(EEK_SOUND).catch(() => {})
+    }
+
+    function prepareEek(): void {
+      if (eekRequested) return
+      eekRequested = true
+      const dance1 = loadImage(EEK_DANCE_1).catch(() => {})
+      const dance2 = loadImage(EEK_DANCE_2)
+        .then(() => frameOf(assets.get(EEK_DANCE_2)!.blob))
+        .then((frame) => {
+          if (!cancelled) drawTo(hold, frame)
+        })
+        .catch(() => {})
+      void Promise.allSettled([dance1, dance2]).then((results) => {
+        if (cancelled) return
+        eekReady = results[0]?.status === 'fulfilled' && results[1]?.status === 'fulfilled'
+      })
     }
 
     async function frameOf(
@@ -306,7 +343,13 @@ export default function Project() {
 
     function playMeow(): void {
       stopSource(meowSource)
-      meowSource = playBuffer(pickMeow() ?? undefined)
+      const buffer = pickMeow() ?? undefined
+      if (!buffer) {
+        meowPending = true
+        return
+      }
+      meowPending = false
+      meowSource = playBuffer(buffer)
     }
 
     function startPat(ms: number, img: HTMLImageElement): void {
@@ -459,7 +502,9 @@ export default function Project() {
 
     function onClick(): void {
       if (mode === 'loading') return
-      unlockAudio()
+      ensureAudio()
+      loadSounds()
+      prepareEek()
 
       const now = performance.now()
       clicks = clicks.filter((t) => now - t < SPAM_WINDOW_MS)
@@ -490,41 +535,22 @@ export default function Project() {
 
     async function init(): Promise<void> {
       const slowTimer = setTimeout(() => {
-        if (mode === 'loading') {
-          hint.textContent = 'Загрузка…'
-          hint.hidden = false
-        }
+        if (cancelled || mode !== 'loading') return
+        hint.textContent = 'Загрузка…'
+        hint.hidden = false
       }, SLOW_HINT_MS)
 
-      const quiet = (p: Promise<unknown>): Promise<unknown> => {
-        p.catch(() => {})
-        return p
-      }
-
-      const catJob = quiet(loadImage(CAT_IMG))
-      const patJob = quiet(loadImage(PAT_IMG))
-      const meowJobs = MEOWS.map((src) => quiet(loadSound(src)))
-
-      const dance1Job = quiet(loadImage(EEK_DANCE_1))
-      const dance2Job = quiet(
-        loadImage(EEK_DANCE_2)
-          .then(() => frameOf(assets.get(EEK_DANCE_2)!.blob))
-          .then((frame) => {
-            drawTo(hold, frame)
-          }),
-      )
-      const eekSoundJob = quiet(loadSound(EEK_SOUND))
-      void Promise.allSettled([dance1Job, dance2Job, eekSoundJob]).then((results) => {
-        eekReady = results[0]?.status === 'fulfilled' && results[1]?.status === 'fulfilled'
-      })
-
+      const catJob = loadImage(CAT_IMG)
+      const patJob = loadImage(PAT_IMG)
       try {
         await Promise.all([catJob, patJob])
+        if (cancelled) return
         const frame = await frameOf(assets.get(CAT_IMG)!.blob)
+        if (cancelled) return
         stage.style.aspectRatio = `${String(frame.w)} / ${String(frame.h)}`
         drawTo(idle, frame)
-        await Promise.allSettled(meowJobs)
       } catch {
+        if (cancelled) return
         clearTimeout(slowTimer)
         hint.textContent =
           'Не удалось подготовить картинку кота. Проверь файлы и запускай через HTTP-сервер.'
@@ -533,6 +559,7 @@ export default function Project() {
         return
       }
 
+      if (cancelled) return
       clearTimeout(slowTimer)
       hint.hidden = true
       syncView('idle')
@@ -543,6 +570,7 @@ export default function Project() {
     void init()
 
     return () => {
+      cancelled = true
       clearGroup('cat')
       clearGroup('pat')
       clearGroup('eek')

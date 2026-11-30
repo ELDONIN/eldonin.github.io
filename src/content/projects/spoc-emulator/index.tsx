@@ -99,7 +99,17 @@ const SPLASH_HOLD_MS = 3000
 const MESSAGE_HOLD_MS = 1000
 const BOOT_LIMIT_MS = 25000
 
+let v86Loader: Promise<V86Constructor | undefined> | null = null
+
 function loadV86Script(): Promise<V86Constructor | undefined> {
+  v86Loader ??= loadV86ScriptOnce().then((V86) => {
+    if (!V86) v86Loader = null
+    return V86
+  })
+  return v86Loader
+}
+
+function loadV86ScriptOnce(): Promise<V86Constructor | undefined> {
   return new Promise((resolve) => {
     const w = window as unknown as { V86?: V86Constructor }
     if (w.V86) {
@@ -125,7 +135,6 @@ export default function Project() {
   const progressRef = useRef<HTMLProgressElement>(null)
   const retryRef = useRef<HTMLButtonElement>(null)
   const btnRestartRef = useRef<HTMLButtonElement>(null)
-  const btnPauseRef = useRef<HTMLButtonElement>(null)
   const btnFullRef = useRef<HTMLButtonElement>(null)
   const stageRef = useRef<HTMLElement>(null)
 
@@ -138,13 +147,11 @@ export default function Project() {
     const progress = progressRef.current!
     const retryBtn = retryRef.current!
     const btnRestart = btnRestartRef.current!
-    const btnPause = btnPauseRef.current!
     const btnFull = btnFullRef.current!
     const stage = stageRef.current!
 
     let emulator: V86Emulator | null = null
     let startToken = 0
-    let paused = false
     let holding = false
     const queue: { bytes: number[]; wait: number }[] = []
     let pumping = false
@@ -165,7 +172,6 @@ export default function Project() {
     }
     function setReady(ready: boolean): void {
       btnRestart.disabled = !ready
-      btnPause.disabled = !ready
     }
     function destroyEmulator(): void {
       if (!emulator) return
@@ -181,9 +187,7 @@ export default function Project() {
         /* ignore */
       }
       queue.length = 0
-      paused = false
       holding = false
-      btnPause.textContent = 'Пауза'
       setReady(false)
     }
 
@@ -192,33 +196,30 @@ export default function Project() {
       if (!res.ok) throw new Error(`${url} (${String(res.status)})`)
       return res.arrayBuffer()
     }
-    async function checkFile(url: string): Promise<void> {
-      const res = await fetch(url, { method: 'HEAD' })
-      if (!res.ok) throw new Error(`${url} (${String(res.status)})`)
-    }
 
     async function start(): Promise<void> {
       destroyEmulator()
-      const V86 = await loadV86Script()
-      if (!V86) {
-        showOverlay('Не удалось загрузить эмулятор (libv86.js).', { error: true, retry: true })
-        return
-      }
       if (typeof WebAssembly === 'undefined') {
         showOverlay('Ваш браузер не поддерживает WebAssembly.', { error: true })
         return
       }
+      const v86Job = loadV86Script()
       showOverlay('Загрузка эмулятора и дискеты…', { progress: true })
       progress.removeAttribute('value')
 
       const token = ++startToken
       try {
-        const [floppy, bios, vgabios] = await Promise.all([
+        const [V86, floppy, bios, vgabios] = await Promise.all([
+          v86Job,
           fetchBuffer(`${BASE}/nasa-spoc.img`),
           fetchBuffer(`${BASE}/seabios.bin`),
           fetchBuffer(`${BASE}/vgabios.bin`),
         ])
-        await checkFile(`${BASE}/v86.wasm`)
+        if (!V86) {
+          if (token === startToken)
+            showOverlay('Не удалось загрузить эмулятор (libv86.js).', { error: true, retry: true })
+          return
+        }
         if (token === startToken) boot(token, floppy, bios, vgabios, V86)
       } catch (err) {
         if (token !== startToken) return
@@ -286,6 +287,7 @@ export default function Project() {
       const cv = screenEl.querySelector('canvas')
       if (!cv) {
         setReady(true)
+        screenEl.focus()
         return
       }
       const canvas = cv
@@ -327,6 +329,7 @@ export default function Project() {
         }, ms)
       }
 
+      // 10 мс, как в legacy: короткие экраны «Searching…/Retrieving…» иначе проскакивают.
       timer = setInterval(() => {
         if (em !== emulator || token !== startToken) {
           if (timer) clearInterval(timer)
@@ -382,7 +385,7 @@ export default function Project() {
         return
       }
       pumping = true
-      if (emulator && !paused && !holding) emulator.keyboard_send_scancodes(item.bytes)
+      if (emulator && !holding) emulator.keyboard_send_scancodes(item.bytes)
       setTimeout(pump, item.wait)
     }
     function clearKeyboard(): void {
@@ -431,21 +434,16 @@ export default function Project() {
       clearKeyboard()
       void start()
     }
-    const onPause = (): void => {
-      if (!emulator) return
-      if (paused) {
-        emulator.run()
-        btnPause.textContent = 'Пауза'
-      } else {
-        emulator.stop()
-        btnPause.textContent = 'Продолжить'
-      }
-      paused = !paused
-      screenEl.focus()
-    }
     const onFull = (): void => {
       if (document.fullscreenElement) {
-        void document.exitFullscreen()
+        void document
+          .exitFullscreen()
+          .then(() => {
+            screenEl.focus()
+          })
+          .catch(() => {
+            screenEl.focus()
+          })
       } else if (stage.requestFullscreen) {
         stage
           .requestFullscreen()
@@ -453,8 +451,11 @@ export default function Project() {
             screenEl.focus()
           })
           .catch(() => {
-            /* браузер не разрешил полноэкранный режим */
+            /* браузер не разрешил полноэкранный режим — возвращаем фокус */
+            screenEl.focus()
           })
+      } else {
+        screenEl.focus()
       }
     }
     const onRetry = (): void => {
@@ -466,7 +467,6 @@ export default function Project() {
     screenEl.addEventListener('blur', clearKeyboard)
     screenEl.addEventListener('click', onScreenClick)
     btnRestart.addEventListener('click', onRestart)
-    btnPause.addEventListener('click', onPause)
     btnFull.addEventListener('click', onFull)
     retryBtn.addEventListener('click', onRetry)
 
@@ -478,7 +478,6 @@ export default function Project() {
       screenEl.removeEventListener('blur', clearKeyboard)
       screenEl.removeEventListener('click', onScreenClick)
       btnRestart.removeEventListener('click', onRestart)
-      btnPause.removeEventListener('click', onPause)
       btnFull.removeEventListener('click', onFull)
       retryBtn.removeEventListener('click', onRetry)
       destroyEmulator()
@@ -519,9 +518,6 @@ export default function Project() {
       <section className={styles.controls} aria-label="Управление эмулятором">
         <button ref={btnRestartRef} type="button" disabled>
           Перезапуск
-        </button>
-        <button ref={btnPauseRef} type="button" disabled>
-          Пауза
         </button>
         <button ref={btnFullRef} type="button">
           На весь экран
@@ -566,8 +562,8 @@ export default function Project() {
             </li>
             <li>Стрелки — выбор пункта в меню.</li>
             <li>
-              Кнопки под экраном: «Перезапуск» загружает дискету заново, «Пауза» замораживает
-              эмуляцию, «На весь экран» растягивает экран (выход — <kbd>Esc</kbd>).
+              Кнопки под экраном: «Перезапуск» загружает дискету заново, «На весь экран» растягивает
+              экран (выход — <kbd>Esc</kbd>).
             </li>
             <li>На телефоне и планшете нужна подключённая клавиатура: экранной клавиатуры нет.</li>
           </ul>

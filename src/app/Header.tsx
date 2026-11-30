@@ -1,12 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSelectedLayoutSegment } from 'next/navigation'
 import { LOGO_PATH, LOGO_RADIUS, LOGO_TRANSFORM, LOGO_VIEW_BOX } from '@/shared/config/logo'
 import { cx } from '@/shared/lib/cx'
-import { onThemeChange } from '@/shared/lib/host/palette'
 import { toggleTheme } from '@/shared/lib/theme'
+import { useTheme } from '@/shared/lib/useTheme'
 import styles from './Header.module.css'
 
 const NAV = [
@@ -15,22 +14,9 @@ const NAV = [
   { href: '/links/', label: 'Links', segment: 'links' },
 ] as const
 
-function currentTheme(): 'dark' | 'light' {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
-}
-
 export function Header() {
   const segment = useSelectedLayoutSegment()
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark')
-
-  // Тема живёт в data-theme на <html>; кнопка лишь сообщает её состояние.
-  useEffect(() => {
-    const update = () => {
-      setTheme(currentTheme())
-    }
-    update()
-    return onThemeChange(update)
-  }, [])
+  const theme = useTheme()
 
   return (
     <header className={styles.header} lang="en">

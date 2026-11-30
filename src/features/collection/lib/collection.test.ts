@@ -8,6 +8,7 @@ import {
   keepKnownTags,
   parseTagsQuery,
   tagsQuery,
+  urlWithTags,
 } from './collection'
 
 const entries = [
@@ -104,5 +105,15 @@ describe('entryHref', () => {
 
   it('с выбранными тегами фильтр сохраняется в адресе', () => {
     expect(entryHref('/playground', 'clock', ['x', 'y'])).toBe('/playground/clock/?tags=x,y')
+  })
+})
+
+describe('urlWithTags', () => {
+  it('сохраняет путь и hash, добавляя теги', () => {
+    expect(urlWithTags('/playground/', ['x', 'y'], '#top')).toBe('/playground/?tags=x,y#top')
+  })
+
+  it('без тегов убирает query', () => {
+    expect(urlWithTags('/articles/', [])).toBe('/articles/')
   })
 })

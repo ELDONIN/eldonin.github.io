@@ -2,6 +2,8 @@
  * Токены темы сайта для сцен (canvas) и клиентских диаграмм.
  * Значения читаются из CSS, поэтому тема переключается без перезагрузки.
  */
+import { subscribeTheme } from '../theme'
+
 export interface HostTokens {
   /** `--bg` */
   background: string
@@ -50,12 +52,5 @@ export function readHostTokens(): HostTokens {
 
 /** Вызывает callback после смены `data-theme`. Возвращает функцию отписки. */
 export function onThemeChange(callback: () => void): () => void {
-  const observer = new MutationObserver(callback)
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme'],
-  })
-  return () => {
-    observer.disconnect()
-  }
+  return subscribeTheme(callback)
 }

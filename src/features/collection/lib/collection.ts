@@ -62,6 +62,11 @@ export function tagsQuery(selected: readonly string[]): string {
   return serialized === '' ? '' : `?tags=${serialized}`
 }
 
+/** Адрес с выбранными тегами и сохранённым hash (для history.replaceState). */
+export function urlWithTags(pathname: string, selected: readonly string[], hash = ''): string {
+  return pathname + tagsQuery(selected) + hash
+}
+
 /** Адрес записи с сохранением выбранных тегов: при переходе фильтр не сбрасывается. */
 export function entryHref(basePath: string, slug: string, selected: readonly string[]): string {
   return `${basePath}/${slug}/${tagsQuery(selected)}`

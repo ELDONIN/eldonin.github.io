@@ -4,7 +4,6 @@ import { Header } from './Header'
 import { SITE_NAME, SITE_URL } from '@/shared/config/site'
 import { THEME_INIT_SCRIPT } from '@/shared/lib/theme'
 import './globals.css'
-import 'katex/dist/katex.min.css'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -20,8 +19,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
+        <a href="#main-content" className="skip-link" lang="en">
+          Skip to content
+        </a>
         <Header />
-        <main>{children}</main>
+        <main id="main-content" tabIndex={-1}>
+          {children}
+        </main>
       </body>
     </html>
   )

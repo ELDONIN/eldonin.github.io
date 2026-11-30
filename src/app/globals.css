@@ -122,3 +122,20 @@ canvas {
   display: block;
   max-width: 100%;
 }
+
+/* Ссылка «к содержанию»: видна только при фокусе с клавиатуры. */
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: calc(-1 * var(--header-h));
+  z-index: 20;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--fg);
+}
+
+.skip-link:focus-visible {
+  top: var(--space-2);
+}

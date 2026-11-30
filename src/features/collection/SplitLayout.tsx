@@ -1,7 +1,6 @@
 'use client'
 
 import { Suspense, type ReactNode } from 'react'
-import Link from 'next/link'
 import { useSelectedLayoutSegment } from 'next/navigation'
 import type { EntryMeta } from '@/features/collection/model'
 import { cx } from '@/shared/lib/cx'
@@ -50,16 +49,7 @@ export function SplitLayout({ entries, basePath, children, app = false }: SplitL
         <Footer />
       </aside>
       <section className={app ? cx(styles.detail, styles.detailApp) : styles.detail}>
-        <Suspense
-          fallback={
-            /* Статический fallback не знает ?tags=; после гидрации BackLink его сохраняет. */
-            <Link href={`${basePath}/`} className={styles.back} lang="en">
-              ← Back
-            </Link>
-          }
-        >
-          <BackLink basePath={basePath} className={styles.back} />
-        </Suspense>
+        <BackLink basePath={basePath} className={styles.back} />
         {children}
       </section>
     </div>

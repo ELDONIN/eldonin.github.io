@@ -63,6 +63,7 @@ export function CollectionList({
                   href={entryHref(basePath, entry.slug, selectedTags)}
                   className={styles.item}
                   data-selected={selected ? 'true' : undefined}
+                  aria-current={selected ? 'page' : undefined}
                 >
                   <span className={styles.title}>{entry.title}</span>
                   <span className={styles.desc}>{entry.description}</span>

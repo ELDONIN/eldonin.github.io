@@ -1,3 +1,4 @@
+import 'server-only'
 import type { ComponentType, ReactNode } from 'react'
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { toJsxRuntime, type Components } from 'hast-util-to-jsx-runtime'

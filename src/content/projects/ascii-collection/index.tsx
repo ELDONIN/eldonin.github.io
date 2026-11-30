@@ -155,7 +155,7 @@ export default function Project() {
 
   return (
     <div className={styles.root} ref={rootRef}>
-      <main className={styles.terminalShell}>
+      <div className={styles.terminalShell}>
         <div
           className={styles.terminal}
           ref={terminalRef}
@@ -166,7 +166,7 @@ export default function Project() {
         >
           <TerminalView screen={screen} />
         </div>
-      </main>
+      </div>
       <span className={styles.measure} ref={measureRef} aria-hidden="true">
         M
       </span>

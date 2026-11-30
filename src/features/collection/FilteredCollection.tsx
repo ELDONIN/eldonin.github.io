@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useLayoutEffect, useMemo } from 'react'
+import { useSearchParams } from 'next/navigation'
 import type { EntryMeta } from '@/features/collection/model'
 import { CollectionList } from './CollectionList'
-import { filterByTags, keepKnownTags, parseTagsQuery, tagsQuery } from './lib/collection'
+import { filterByTags, keepKnownTags, parseTagsQuery } from './lib/collection'
+import { setTags, syncTagsFromUrl, useTags } from './lib/tagsStore'
 
 interface FilteredCollectionProps {
   entries: readonly EntryMeta[]
@@ -21,12 +22,18 @@ export function FilteredCollection({
   allTags,
 }: FilteredCollectionProps) {
   const searchParams = useSearchParams()
-  const pathname = usePathname()
-  const router = useRouter()
+
+  const tagsKey = useTags()
+
+  // useSearchParams — только вход для навигации Next; запись идёт через history.replaceState.
+  // Layout-effect синхронизирует store до отрисовки: при смене раздела фильтр не мигает.
+  useLayoutEffect(() => {
+    syncTagsFromUrl()
+  }, [searchParams])
 
   const selectedTags = useMemo(
-    () => keepKnownTags(parseTagsQuery(searchParams.get('tags')), allTags),
-    [searchParams, allTags],
+    () => keepKnownTags(parseTagsQuery(tagsKey), allTags),
+    [tagsKey, allTags],
   )
   const filtered = useMemo(() => filterByTags(entries, selectedTags), [entries, selectedTags])
 
@@ -34,7 +41,7 @@ export function FilteredCollection({
     const next = selectedTags.includes(tag)
       ? selectedTags.filter((t) => t !== tag)
       : [...selectedTags, tag]
-    router.replace(`${pathname}${tagsQuery(next)}`, { scroll: false })
+    setTags(next)
   }
 
   return (

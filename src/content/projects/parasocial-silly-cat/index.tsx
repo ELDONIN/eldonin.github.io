@@ -4,12 +4,15 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition -- проверки Web API браузера (AudioContext/ImageBitmap) */
 /* eslint-disable @next/next/no-img-element -- спрайты-плейсхолдеры подменяются динамически через JS */
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { framesDuration, pickMeowIndex, soundDurationMs, type PetSide } from './lib/pet'
 import styles from './index.module.css'
 
 const BASE = '/projects/parasocial-silly-cat'
 const MEOWS = [1, 2, 3, 4].map((n) => `${BASE}/meow_${String(n)}.mp3`)
+const GANGSTA_SOUND = `${BASE}/gangstas_paradise.mp3`
 const CAT_IMG = `${BASE}/silly_cat_meow.webp`
+const CAT_FRAMES_IMG = `${BASE}/silly_cat_meow_frames.webp`
 const PAT_IMG = `${BASE}/hand_pat.webp`
 const EEK_DANCE_2 = `${BASE}/silly_cat_dance_2.webp`
 const EEK_DANCE_1 = `${BASE}/silly_cat_dance_1.webp`
@@ -27,41 +30,54 @@ const EEK_PATS = 2
 const EEK_FALLBACK_MS = 3000
 const EEK_HOLD_MS = 4000
 const EEK_DANCE_2_LOOPS = 2
+const SOUND_WAIT_MS = 8000
+const END_GUARD_MS = 250
+const FETCH_TIMEOUT_MS = 15_000
+const PET_PATS = 2
+// 1-based: мяуканье проигрывает кадры 1..4 и остаётся на четвёртом.
+const CAT_FREEZE_FRAME = 4
 
 interface Asset {
   blob: Blob
   ms: number
   loops: number
+  frames: number[]
 }
 
 type Mode = 'loading' | 'idle' | 'petting' | 'eek'
-type View = 'idle' | 'hold' | 'anim'
+type View = 'idle' | 'meow' | 'hold' | 'anim'
 
 export default function Project() {
   const [mode, setMode] = useState<Mode>('loading')
   const [view, setView] = useState<View>('idle')
+  const [side, setSide] = useState<PetSide>('top')
   const [ready, setReady] = useState(false)
+  const hintId = useId()
 
   const stageRef = useRef<HTMLDivElement>(null)
-  const catRef = useRef<HTMLButtonElement>(null)
   const spriteRef = useRef<HTMLDivElement>(null)
   const idleRef = useRef<HTMLCanvasElement>(null)
+  const meowRef = useRef<HTMLCanvasElement>(null)
   const holdRef = useRef<HTMLCanvasElement>(null)
   const patRef = useRef<HTMLDivElement>(null)
   const animRef = useRef<HTMLImageElement>(null)
   const patImgRef = useRef<HTMLImageElement>(null)
   const hintRef = useRef<HTMLParagraphElement>(null)
   const statusRef = useRef<HTMLParagraphElement>(null)
+  const topZoneRef = useRef<HTMLButtonElement>(null)
+  const bottomZoneRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const stage = stageRef.current!
-    const cat = catRef.current!
     const sprite = spriteRef.current!
     const idle = idleRef.current!
+    const meow = meowRef.current!
     const hold = holdRef.current!
     const pat = patRef.current!
     const hint = hintRef.current!
     const status = statusRef.current!
+    const topZone = topZoneRef.current!
+    const bottomZone = bottomZoneRef.current!
     let anim = animRef.current!
     let patImg = patImgRef.current!
 
@@ -74,16 +90,18 @@ export default function Project() {
     let patLockUntil = 0
     let animEpoch = 0
     let patEpoch = 0
-    let meowSource: AudioBufferSourceNode | null = null
+    let petEpoch = 0
+    let petStartedAt = 0
+    let petEndAt = 0
+    let petSource: AudioBufferSourceNode | null = null
     let eekSource: AudioBufferSourceNode | null = null
     let cancelled = false
-    let soundsRequested = false
     let eekRequested = false
-    let meowPending = false
 
     const timers = {
-      cat: new Set<ReturnType<typeof setTimeout>>(),
+      pet: new Set<ReturnType<typeof setTimeout>>(),
       pat: new Set<ReturnType<typeof setTimeout>>(),
+      tail: new Set<ReturnType<typeof setTimeout>>(),
       eek: new Set<ReturnType<typeof setTimeout>>(),
     }
     function later(group: keyof typeof timers, fn: () => unknown, ms: number): void {
@@ -114,7 +132,9 @@ export default function Project() {
 
     const assets = new Map<string, Asset>()
     const sounds = new Map<string, AudioBuffer>()
+    const soundJobs = new Map<string, Promise<AudioBuffer>>()
     const imgUrls = new WeakMap<HTMLImageElement, string>()
+    let catStrip: { src: ImageBitmap | HTMLImageElement; w: number; h: number } | null = null
 
     // AudioContext создаётся только после жеста: до клика звук всё равно заблокирован.
     let actx: AudioContext | null = null
@@ -142,8 +162,8 @@ export default function Project() {
       )
     }
 
-    function webpInfo(buf: ArrayBuffer): { ms: number; loops: number } {
-      const none = { ms: 0, loops: 0 }
+    function webpInfo(buf: ArrayBuffer): { ms: number; loops: number; frames: number[] } {
+      const none = { ms: 0, loops: 0, frames: [] as number[] }
       if (buf.byteLength < 12) return none
       const v = new DataView(buf)
       if (tag(v, 0) !== 'RIFF' || tag(v, 8) !== 'WEBP') return none
@@ -151,6 +171,7 @@ export default function Project() {
       let total = 0
       let loops = 0
       let hasAnim = false
+      const frames: number[] = []
       while (off + 8 <= buf.byteLength) {
         const name = tag(v, off)
         const size = v.getUint32(off + 4, true)
@@ -161,53 +182,67 @@ export default function Project() {
         if (name === 'ANMF' && off + 23 <= buf.byteLength) {
           const d =
             v.getUint8(off + 20) | (v.getUint8(off + 21) << 8) | (v.getUint8(off + 22) << 16)
-          total += d <= 10 ? 100 : d
+          const ms = d <= 10 ? 100 : d
+          total += ms
+          frames.push(ms)
         }
         off += 8 + size + (size & 1)
       }
-      return hasAnim ? { ms: total, loops } : none
+      return hasAnim ? { ms: total, loops, frames } : none
     }
 
-    async function loadImage(src: string): Promise<void> {
-      let buf: ArrayBuffer
+    async function fetchBuffer(src: string): Promise<ArrayBuffer> {
       try {
-        const res = await fetch(src)
+        const res = await fetch(src, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
         if (!res.ok) throw new Error('bad status')
-        buf = await res.arrayBuffer()
+        return await res.arrayBuffer()
       } catch {
         throw fail(src)
       }
+    }
+
+    async function loadImage(src: string): Promise<void> {
+      const buf = await fetchBuffer(src)
       const info = webpInfo(buf)
       assets.set(src, {
         blob: new Blob([buf], { type: 'image/webp' }),
         ms: info.ms,
         loops: info.loops,
+        frames: info.frames,
       })
     }
 
-    async function loadSound(src: string): Promise<void> {
+    async function loadSound(src: string): Promise<AudioBuffer> {
       const ctx = actx
-      if (!ctx) return
+      if (!ctx) throw fail(src)
+      const buf = await fetchBuffer(src)
+      let decoded: AudioBuffer
       try {
-        const res = await fetch(src)
-        if (!res.ok) throw new Error('bad status')
-        const buf = await res.arrayBuffer()
-        const decoded = await ctx.decodeAudioData(buf)
-        sounds.set(src, decoded)
+        decoded = await ctx.decodeAudioData(buf)
       } catch {
         throw fail(src)
       }
+      sounds.set(src, decoded)
+      return decoded
+    }
+
+    function ensureSound(src: string): Promise<AudioBuffer> {
+      const cached = sounds.get(src)
+      if (cached) return Promise.resolve(cached)
+      const pending = soundJobs.get(src)
+      if (pending) return pending
+      const job = loadSound(src)
+      soundJobs.set(src, job)
+      void job.catch(() => {
+        soundJobs.delete(src)
+      })
+      return job
     }
 
     function loadSounds(): void {
-      if (soundsRequested) return
-      soundsRequested = true
-      const jobs = MEOWS.map((src) => loadSound(src).catch(() => {}))
-      void Promise.allSettled(jobs).then(() => {
-        if (cancelled || !meowPending || mode === 'loading') return
-        playMeow()
-      })
-      loadSound(EEK_SOUND).catch(() => {})
+      for (const src of [...MEOWS, GANGSTA_SOUND, EEK_SOUND]) {
+        void ensureSound(src).catch(() => {})
+      }
     }
 
     function prepareEek(): void {
@@ -255,10 +290,50 @@ export default function Project() {
       canvas.getContext('2d')?.drawImage(frame.src, 0, 0)
     }
 
+    // Мяуканье: кадры из горизонтальной полосы рисуем сами, чтобы остановиться
+    // ровно на CAT_FREEZE_FRAME и не запускать бесконечный webp-цикл.
+    function drawCatFrame(index: number): void {
+      const strip = catStrip
+      const count = assets.get(CAT_IMG)?.frames.length ?? 0
+      if (!strip || count === 0) return
+      const frameW = strip.w / count
+      const frameH = strip.h
+      meow.width = frameW
+      meow.height = frameH
+      meow
+        .getContext('2d')
+        ?.drawImage(strip.src, index * frameW, 0, frameW, frameH, 0, 0, frameW, frameH)
+    }
+
+    function playCatMeow(epoch: number): void {
+      const frames = assets.get(CAT_IMG)?.frames ?? []
+      if (!catStrip || frames.length === 0) return
+      drawCatFrame(0)
+      syncView('meow')
+      const limit = Math.min(CAT_FREEZE_FRAME, frames.length)
+      for (let i = 1; i < limit; i += 1) {
+        const index = i
+        later(
+          'pat',
+          () => {
+            if (epoch === petEpoch && mode === 'petting') drawCatFrame(index)
+          },
+          framesDuration(frames, i),
+        )
+      }
+    }
+
     const durationOf = (src: string): number => assets.get(src)?.ms ?? 0
     const needsRestart = (src: string): boolean => {
       const a = assets.get(src)
       return !!a && a.ms > 0 && a.loops !== 0
+    }
+
+    function revokeImg(img: HTMLImageElement): void {
+      const url = imgUrls.get(img)
+      if (!url) return
+      URL.revokeObjectURL(url)
+      imgUrls.delete(img)
     }
 
     async function makeImg(src: string, className: string | undefined): Promise<HTMLImageElement> {
@@ -280,16 +355,14 @@ export default function Project() {
 
     function swapAnim(img: HTMLImageElement): void {
       anim.replaceWith(img)
-      const oldUrl = imgUrls.get(anim)
-      if (oldUrl) URL.revokeObjectURL(oldUrl)
+      revokeImg(anim)
       anim = img
       syncView('anim')
     }
 
     function swapPat(img: HTMLImageElement): void {
       patImg.replaceWith(img)
-      const oldUrl = imgUrls.get(patImg)
-      if (oldUrl) URL.revokeObjectURL(oldUrl)
+      revokeImg(patImg)
       patImg = img
       pat.classList.add(styles.playing!)
     }
@@ -330,54 +403,148 @@ export default function Project() {
       }
     }
 
-    function pickMeow(): AudioBuffer | null {
-      const readyIdx = MEOWS.map((_, i) => i).filter((i) => sounds.has(MEOWS[i]!))
-      if (!readyIdx.length) return null
-      let i: number
-      do {
-        i = readyIdx[Math.floor(Math.random() * readyIdx.length)]!
-      } while (i === lastMeow && readyIdx.length > 1)
-      lastMeow = i
-      return sounds.get(MEOWS[i]!) ?? null
+    function pickSound(direction: PetSide): string {
+      if (direction === 'bottom') return GANGSTA_SOUND
+      const index = pickMeowIndex(MEOWS.length, lastMeow, Math.random)
+      if (index < 0) return MEOWS[0]!
+      lastMeow = index
+      return MEOWS[index]!
     }
 
-    function playMeow(): void {
-      stopSource(meowSource)
-      const buffer = pickMeow() ?? undefined
-      if (!buffer) {
-        meowPending = true
+    function stopPetSource(): void {
+      if (!petSource) return
+      petSource.onended = null
+      stopSource(petSource)
+      petSource = null
+    }
+
+    function finishPet(epoch: number): void {
+      if (epoch !== petEpoch || mode !== 'petting') return
+      petEndAt = 0
+      petEpoch += 1
+      clearGroup('pet')
+      clearGroup('pat')
+      clearGroup('tail')
+      stopPetSource()
+      resetPats()
+      syncView('idle')
+      syncMode('idle')
+    }
+
+    function petMinMs(): number {
+      return durationOf(CAT_IMG) || FALLBACK_MS
+    }
+
+    // Хвост анимации (кадры 5..N) должен закончиться ровно к концу звука/минимума.
+    function scheduleCatTail(epoch: number, endAt: number): void {
+      clearGroup('tail')
+      const frames = assets.get(CAT_IMG)?.frames ?? []
+      if (!catStrip || frames.length <= CAT_FREEZE_FRAME) return
+      const tailMs =
+        framesDuration(frames, frames.length) - framesDuration(frames, CAT_FREEZE_FRAME)
+      if (tailMs <= 0) return
+      let at = endAt - tailMs
+      for (let index = CAT_FREEZE_FRAME; index < frames.length; index += 1) {
+        const frameIndex = index
+        later(
+          'tail',
+          () => {
+            if (epoch === petEpoch && mode === 'petting') drawCatFrame(frameIndex)
+          },
+          at - performance.now(),
+        )
+        at += frames[index] ?? 0
+      }
+    }
+
+    // Фиксируем конец поглаживания и расписание хвоста; страховочный таймер закроет режим,
+    // даже если onended не придёт.
+    function schedulePetEnd(epoch: number, endAt: number): void {
+      petEndAt = endAt
+      scheduleCatTail(epoch, endAt)
+      later(
+        'pet',
+        () => {
+          requestFinishPet(epoch)
+        },
+        Math.max(0, endAt - performance.now()) + END_GUARD_MS,
+      )
+    }
+
+    function requestFinishPet(epoch: number): void {
+      if (epoch !== petEpoch || mode !== 'petting') return
+      const remaining = petEndAt - performance.now()
+      if (remaining > 0) {
+        later(
+          'pet',
+          () => {
+            finishPet(epoch)
+          },
+          remaining,
+        )
         return
       }
-      meowPending = false
-      meowSource = playBuffer(buffer)
+      finishPet(epoch)
     }
 
-    function startPat(ms: number, img: HTMLImageElement): void {
-      swapPat(img)
-      const opts: KeyframeAnimationOptions = { duration: ms, easing: 'ease-in-out' }
-      const drop = stage.offsetHeight * SQUASH
-      sprite.animate(
-        [
-          { transform: 'scaleY(1)' },
-          { transform: `scaleY(${String(1 - SQUASH)})` },
-          { transform: 'scaleY(1)' },
-        ],
-        opts,
-      )
-      pat.animate(
-        [
-          { transform: 'translateX(-50%) translateY(0)' },
-          { transform: `translateX(-50%) translateY(${String(drop)}px)` },
-          { transform: 'translateX(-50%) translateY(0)' },
-        ],
-        opts,
-      )
+    function startPetSound(epoch: number, buffer: AudioBuffer): void {
+      stopPetSource()
+      const source = playBuffer(buffer)
+      if (!source) {
+        schedulePetEnd(epoch, Math.max(petStartedAt + petMinMs(), performance.now() + FALLBACK_MS))
+        return
+      }
+      const soundMs = soundDurationMs(buffer.duration, FALLBACK_MS)
+      schedulePetEnd(epoch, Math.max(petStartedAt + petMinMs(), performance.now() + soundMs))
+      petSource = source
+      source.onended = () => {
+        if (petSource === source) petSource = null
+        requestFinishPet(epoch)
+      }
     }
 
-    function fitPats(): number {
-      const catMs = durationOf(CAT_IMG)
-      const patMs = durationOf(PAT_IMG)
-      return catMs && patMs ? Math.max(1, Math.floor(catMs / patMs)) : 1
+    function playPetSound(epoch: number, src: string): void {
+      const cached = sounds.get(src)
+      if (cached) {
+        startPetSound(epoch, cached)
+        return
+      }
+      schedulePetEnd(epoch, Math.max(petStartedAt + petMinMs(), performance.now() + SOUND_WAIT_MS))
+      void ensureSound(src)
+        .then((buffer) => {
+          if (cancelled || epoch !== petEpoch || mode !== 'petting') return
+          clearGroup('pet')
+          startPetSound(epoch, buffer)
+        })
+        .catch(() => {
+          if (cancelled || epoch !== petEpoch || mode !== 'petting') return
+          clearGroup('pet')
+          schedulePetEnd(
+            epoch,
+            Math.max(petStartedAt + petMinMs(), performance.now() + FALLBACK_MS),
+          )
+        })
+    }
+
+    function prefersReducedMotion(): boolean {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    }
+
+    function squashKeyframes(): Keyframe[] {
+      return [
+        { transform: 'scaleY(1)' },
+        { transform: `scaleY(${String(1 - SQUASH)})` },
+        { transform: 'scaleY(1)' },
+      ]
+    }
+
+    function patKeyframes(direction: PetSide): Keyframe[] {
+      const drop = stage.offsetHeight * SQUASH * (direction === 'top' ? 1 : -1)
+      return [
+        { transform: 'translateX(-50%) translateY(0)' },
+        { transform: `translateX(-50%) translateY(${String(drop)}px)` },
+        { transform: 'translateX(-50%) translateY(0)' },
+      ]
     }
 
     function resetPats(): void {
@@ -390,34 +557,70 @@ export default function Project() {
       pat.classList.remove(styles.playing!)
     }
 
-    function backToIdle(): void {
-      if (mode !== 'petting') return
-      syncView('idle')
-      syncMode('idle')
+    function startPat(ms: number, img: HTMLImageElement, direction: PetSide): void {
+      swapPat(img)
+      const opts: KeyframeAnimationOptions = { duration: ms, easing: 'ease-in-out' }
+      sprite.animate(squashKeyframes(), opts)
+      pat.animate(patKeyframes(direction), opts)
     }
 
-    async function runPats(count: number, withCat: boolean): Promise<void> {
-      const pEpoch = ++patEpoch
-      const jobs: Promise<HTMLImageElement>[] = [makeImg(PAT_IMG, styles.patImg)]
-      let aEpoch = 0
-      if (withCat) {
-        aEpoch = ++animEpoch
-        jobs.push(makeImg(CAT_IMG, styles.anim))
-      }
-      const [patNew, catNew] = await Promise.all(jobs)
-      if (pEpoch !== patEpoch || (withCat && aEpoch !== animEpoch)) return
-
-      resetPats()
+    function startPetPat(direction: PetSide): void {
       const ms = durationOf(PAT_IMG) || FALLBACK_MS
-
-      if (withCat && catNew) {
-        clearGroup('cat')
-        syncMode('petting')
-        swapAnim(catNew)
-        later('cat', backToIdle, durationOf(CAT_IMG) || FALLBACK_MS)
+      const opts: KeyframeAnimationOptions = {
+        duration: ms,
+        easing: 'ease-in-out',
+        iterations: PET_PATS,
       }
+      sprite.animate(squashKeyframes(), opts)
+      pat.animate(patKeyframes(direction), opts)
+      later(
+        'pat',
+        () => {
+          pat.classList.remove(styles.playing!)
+        },
+        ms * PET_PATS,
+      )
+    }
 
-      startPat(ms, patNew!)
+    async function showPetVisuals(epoch: number, direction: PetSide): Promise<void> {
+      const patNew = await makeImg(PAT_IMG, styles.patImg)
+      if (cancelled || epoch !== petEpoch || mode !== 'petting') {
+        revokeImg(patNew)
+        return
+      }
+      resetPats()
+      swapPat(patNew)
+      playCatMeow(epoch)
+      startPetPat(direction)
+    }
+
+    function startPetting(direction: PetSide): void {
+      const epoch = ++petEpoch
+      petStartedAt = performance.now()
+      petEndAt = 0
+      clearGroup('pet')
+      clearGroup('pat')
+      clearGroup('tail')
+      stopPetSource()
+      resetPats()
+      setSide(direction)
+      syncMode('petting')
+      playPetSound(epoch, pickSound(direction))
+      if (prefersReducedMotion()) syncView('idle')
+      else void showPetVisuals(epoch, direction).catch(() => {})
+    }
+
+    async function runPatBurst(count: number, direction: PetSide): Promise<void> {
+      const pEpoch = ++patEpoch
+      const patNew = await makeImg(PAT_IMG, styles.patImg)
+      if (cancelled || pEpoch !== patEpoch) {
+        revokeImg(patNew)
+        return
+      }
+      resetPats()
+      setSide(direction)
+      const ms = durationOf(PAT_IMG) || FALLBACK_MS
+      startPat(ms, patNew, direction)
       for (let i = 1; i < count; i += 1) {
         scheduleAhead(
           'pat',
@@ -425,7 +628,8 @@ export default function Project() {
           Math.min(PREP_LEAD_MS, ms / 2),
           () => makeImg(PAT_IMG, styles.patImg),
           (img) => {
-            if (pEpoch === patEpoch) startPat(ms, img)
+            if (pEpoch === patEpoch) startPat(ms, img, direction)
+            else revokeImg(img)
           },
         )
       }
@@ -441,10 +645,13 @@ export default function Project() {
     function startEek(): void {
       syncMode('eek')
       announce('Кот разошёлся и танцует.')
+      petEpoch += 1
+      petEndAt = 0
+      clearGroup('pet')
+      clearGroup('tail')
+      stopPetSource()
       resetPats()
-      clearGroup('cat')
       clearGroup('eek')
-      stopSource(meowSource)
       stopSource(eekSource)
       const epoch = ++animEpoch
       patEpoch += 1
@@ -500,7 +707,7 @@ export default function Project() {
       announce('Кот успокоился.')
     }
 
-    function onClick(): void {
+    function onClick(direction: PetSide): void {
       if (mode === 'loading') return
       ensureAudio()
       loadSounds()
@@ -519,19 +726,26 @@ export default function Project() {
 
       if (mode === 'eek') {
         if (now < patLockUntil) return
-        void runPats(EEK_PATS, false)
+        void runPatBurst(EEK_PATS, direction).catch(() => {})
         return
       }
-      void runPats(fitPats(), true)
-      playMeow()
+      startPetting(direction)
     }
 
+    const onTopClick = (): void => {
+      onClick('top')
+    }
+    const onBottomClick = (): void => {
+      onClick('bottom')
+    }
     function onKeyDown(e: KeyboardEvent): void {
       if (e.repeat) e.preventDefault()
     }
 
-    cat.addEventListener('keydown', onKeyDown)
-    cat.addEventListener('click', onClick)
+    topZone.addEventListener('keydown', onKeyDown)
+    bottomZone.addEventListener('keydown', onKeyDown)
+    topZone.addEventListener('click', onTopClick)
+    bottomZone.addEventListener('click', onBottomClick)
 
     async function init(): Promise<void> {
       const slowTimer = setTimeout(() => {
@@ -542,13 +756,17 @@ export default function Project() {
 
       const catJob = loadImage(CAT_IMG)
       const patJob = loadImage(PAT_IMG)
+      const framesJob = loadImage(CAT_FRAMES_IMG)
       try {
-        await Promise.all([catJob, patJob])
+        await Promise.all([catJob, patJob, framesJob])
         if (cancelled) return
         const frame = await frameOf(assets.get(CAT_IMG)!.blob)
+        const strip = await frameOf(assets.get(CAT_FRAMES_IMG)!.blob)
         if (cancelled) return
         stage.style.aspectRatio = `${String(frame.w)} / ${String(frame.h)}`
         drawTo(idle, frame)
+        catStrip = strip
+        drawCatFrame(0)
       } catch {
         if (cancelled) return
         clearTimeout(slowTimer)
@@ -571,38 +789,56 @@ export default function Project() {
 
     return () => {
       cancelled = true
-      clearGroup('cat')
+      petEpoch += 1
+      petEndAt = 0
+      clearGroup('pet')
       clearGroup('pat')
+      clearGroup('tail')
       clearGroup('eek')
-      stopSource(meowSource)
+      stopPetSource()
       stopSource(eekSource)
       if (actx) actx.close().catch(() => {})
-      cat.removeEventListener('keydown', onKeyDown)
-      cat.removeEventListener('click', onClick)
+      topZone.removeEventListener('keydown', onKeyDown)
+      bottomZone.removeEventListener('keydown', onKeyDown)
+      topZone.removeEventListener('click', onTopClick)
+      bottomZone.removeEventListener('click', onBottomClick)
     }
   }, [])
 
   return (
     <div className={styles.root} data-mode={mode}>
-      <div className={styles.stage} ref={stageRef}>
-        <button
-          className={styles.cat}
-          ref={catRef}
-          type="button"
-          aria-label="Погладить silly cat"
-          data-view={view}
-          disabled={!ready}
-        >
+      <div className={styles.stage} ref={stageRef} data-side={side}>
+        <div className={styles.cat} data-view={view}>
           <div className={styles.sprite} ref={spriteRef}>
             <canvas className={styles.idle} ref={idleRef} />
+            <canvas className={styles.meow} ref={meowRef} />
             <canvas className={styles.hold} ref={holdRef} />
             <img className={styles.anim} ref={animRef} alt="" draggable={false} />
           </div>
-        </button>
+          <button
+            className={`${styles.zone!} ${styles.zoneTop!}`}
+            ref={topZoneRef}
+            type="button"
+            aria-label="Погладить кота сверху"
+            aria-describedby={hintId}
+            disabled={!ready}
+          />
+          <button
+            className={`${styles.zone!} ${styles.zoneBottom!}`}
+            ref={bottomZoneRef}
+            type="button"
+            aria-label="Погладить кота снизу"
+            aria-describedby={hintId}
+            disabled={!ready}
+          />
+        </div>
         <div className={styles.pat} ref={patRef}>
           <img className={styles.patImg} ref={patImgRef} alt="" draggable={false} />
         </div>
       </div>
+      <p id={hintId} className={styles.srOnly}>
+        Сверху кот мяукает, снизу звучит музыка.
+      </p>
       <p className={styles.hint} ref={hintRef} hidden />
       <p className={styles.srOnly} ref={statusRef} role="status" aria-live="polite" />
     </div>

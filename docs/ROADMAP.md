@@ -35,6 +35,7 @@
 | GAP-07 | gap  | P2        | Матрица мобильного интерактива по проектам                                    | [REQUIREMENTS §4](REQUIREMENTS.md)       | Для каждого проекта указано, что работает на тач-устройстве, а что нет                                                                                 | open   |
 | GAP-08 | debt | P3        | Частные заметки для Game of Life и Strange Attractors                         | [PROJECTS.md](PROJECTS.md)               | Есть `docs/projects/<slug>.md` с особенностями, если они не помещаются в общий контракт                                                                | open   |
 | GAP-09 | debt | P3        | Подтвердить мотивацию ADR 0006–0010                                           | [DECISIONS.md](DECISIONS.md)             | В ADR нет неподтверждённых утверждений; спорные места помечены                                                                                         | open   |
+| GAP-10 | gap  | P1        | Уведомление BSD-2-Clause для Leaflet отсутствует в публикуемой сборке         | [PROJECTS.md](PROJECTS.md)               | В `out/` есть уведомление BSD-2-Clause (отдельный файл или сохранённый `@preserve` в бандле), доступное с сайта                                        | open   |
 
 ## Идеи
 

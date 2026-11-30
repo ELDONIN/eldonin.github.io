@@ -29,9 +29,17 @@
 }
 
 .cat {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.zone {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
   padding: 0;
   border: 0;
   background: none;
@@ -39,13 +47,21 @@
   border-radius: 12px;
 }
 
-.cat:disabled {
+.zoneTop {
+  top: 0;
+}
+
+.zoneBottom {
+  bottom: 0;
+}
+
+.zone:disabled {
   cursor: default;
 }
 
-.cat:focus-visible {
+.zone:focus-visible {
   outline: 3px solid currentColor;
-  outline-offset: 6px;
+  outline-offset: -6px;
 }
 
 .sprite {
@@ -67,6 +83,7 @@
 }
 
 .cat[data-view='idle'] .idle,
+.cat[data-view='meow'] .meow,
 .cat[data-view='hold'] .hold,
 .cat[data-view='anim'] .anim {
   visibility: visible;
@@ -75,6 +92,7 @@
 .pat {
   --pat-width: 80%;
   --pat-top: -23%;
+  --pat-bottom: -35%;
   --pat-left: 60%;
   position: absolute;
   left: var(--pat-left);
@@ -94,6 +112,19 @@
   width: 100%;
   height: auto;
   pointer-events: none;
+}
+
+.stage[data-side='bottom'] .pat {
+  top: auto;
+  bottom: var(--pat-bottom);
+}
+
+.stage[data-side='bottom'] .pat img {
+  transform: scaleY(-1);
+}
+
+.stage[data-side='bottom'] .sprite {
+  transform-origin: 50% 0%;
 }
 
 .hint {

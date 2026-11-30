@@ -37,6 +37,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
   gap: 28px;
 }
 
@@ -346,7 +347,8 @@
 
 .rotary-clock {
   position: relative;
-  width: min(84vw, var(--clock-diameter));
+  width: 100%;
+  max-width: var(--clock-diameter);
   aspect-ratio: 1;
   margin: 0 auto;
   display: grid;
@@ -440,7 +442,8 @@
 
 .retrograde-clock {
   position: relative;
-  width: min(84vw, var(--clock-diameter));
+  width: 100%;
+  max-width: var(--clock-diameter);
   aspect-ratio: 1;
   margin: 0 auto;
   display: grid;
@@ -534,7 +537,8 @@
 
 .binary-clock {
   position: relative;
-  width: min(84vw, var(--clock-diameter));
+  width: 100%;
+  max-width: var(--clock-diameter);
   aspect-ratio: 1;
   margin: 0 auto;
   display: grid;
@@ -587,7 +591,8 @@
 
 .combined-clock {
   position: relative;
-  width: min(84vw, var(--clock-diameter));
+  width: 100%;
+  max-width: var(--clock-diameter);
   aspect-ratio: 1;
   margin: 0 auto;
   display: grid;
@@ -659,12 +664,5 @@
   .map-panel {
     padding: 14px;
     border-radius: 20px;
-  }
-
-  .rotary-clock,
-  .retrograde-clock,
-  .binary-clock,
-  .combined-clock {
-    width: min(92vw, var(--clock-diameter));
   }
 }

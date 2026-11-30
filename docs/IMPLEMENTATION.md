@@ -81,9 +81,9 @@ const nextConfig: NextConfig = {
 
 - `SplitLayout` — сетка `var(--brand-w) / 1fr`; левая колонка sticky, высота `calc(100dvh - var(--header-h))`, футер прижат к низу.
 - Правая область Playground (`app`) — flex-колонка высотой `calc(100dvh - var(--header-h)); overflow: hidden`; `← Back` занимает `--back-h`, проект — остаток высоты через `.pane`, поэтому снизу нет пустой полосы; проект прокручивает себя сам.
-- Мобильные — через `data-has-selection` (CSS, без JS-проверок ширины): на списке видна левая колонка, на детали — `← Back` и деталь на всю оставшуюся высоту; `.aside` получает `min-height`, футер прижат к низу.
+- Мобильные — через `data-has-selection` (CSS, без JS-проверок ширины): на списке видна левая колонка, на детали — `← Back` с нижним разделителем (`border-bottom`) и деталь на всю оставшуюся высоту; `.aside` получает `min-height`, футер прижат к низу.
 - `--back-h` — высота мобильной кнопки «Назад»; `--brand-w` — колонка бренда, от неё же начинается контент Links на десктопе.
-- Статьи и Links прокручиваются окном. `Prose` — `max-width: 64rem`, `h2–h6` с `scroll-margin-top`.
+- Статьи и Links прокручиваются окном. `Prose` — `max-width: 64rem`, `h2–h6` с `scroll-margin-top`; длинные URL и слова переносятся (`overflow-wrap: break-word`), чтобы страница не уезжала по горизонтали.
 - `@media print`: скрываются шапка, колонка и `← Back`; высота Playground снимается.
 - 404 — центрированный под шапкой блок без карточки: крупный моно-`404`, подпись и ссылка на Playground; футер внизу, клиентского JS нет.
 - Тема: `src/shared/lib/theme.ts` — ключ `theme` в `localStorage`, `THEME_INIT_SCRIPT` в `<head>`, единый store (`getTheme`/`subscribeTheme`/`toggleTheme`) с одним `MutationObserver`, хук `useTheme` (`useSyncExternalStore`), `theme-color` из `--bg`.

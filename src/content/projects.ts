@@ -51,7 +51,7 @@ export const projects = [
       title: 'Parasocial Silly Cat',
       description: 'Интерактивный котик',
       createDate: '2026-10-04',
-      updateDate: '2026-11-23',
+      updateDate: '2026-11-30',
       tags: ['other'],
     },
     load: () => import('./projects/parasocial-silly-cat'),

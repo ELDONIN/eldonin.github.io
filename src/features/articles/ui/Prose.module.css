@@ -2,6 +2,8 @@
   max-width: 64rem;
   font-size: 16px;
   line-height: 1.7;
+  /* Длинные URL и слова переносятся, чтобы страница не уезжала по горизонтали. */
+  overflow-wrap: break-word;
 }
 
 .prose h2,

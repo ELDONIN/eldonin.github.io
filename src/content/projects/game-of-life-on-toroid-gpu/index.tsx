@@ -39,7 +39,7 @@ export default function Project() {
       <CanvasHost
         create={create}
         label="Игра «Жизнь» на торе: объёмная сетка живых клеток"
-        instructions="H открывает и закрывает эту справку. R сбрасывает вид, G ставит симуляцию на паузу, S включает авто-вращение, D переключает объёмный и плоский вид. Левая кнопка мыши вращает сцену, правая рисует живые клетки, средняя перемещает, колесо меняет масштаб."
+        instructions="H открывает и закрывает эту справку. R сбрасывает вид, G ставит симуляцию на паузу, S включает авто-вращение, D переключает объёмный и плоский вид. Левая кнопка мыши вращает сцену, правая рисует живые клетки, средняя перемещает, колесо меняет масштаб. На сенсорном экране перетаскивание одним пальцем вращает сцену, щипок двумя пальцами меняет масштаб, движение двух пальцев перемещает сцену."
       />
       <button
         type="button"
@@ -79,6 +79,10 @@ export default function Project() {
               <dd>Pan the view</dd>
               <dt>Mouse wheel</dt>
               <dd>Zoom in / out</dd>
+              <dt>Touch drag</dt>
+              <dd>Rotate the torus (pan in flat view)</dd>
+              <dt>Two-finger pinch</dt>
+              <dd>Zoom in / out (move both fingers to pan)</dd>
               <dt>R</dt>
               <dd>Reset view (rotation, pan, zoom)</dd>
               <dt>G</dt>

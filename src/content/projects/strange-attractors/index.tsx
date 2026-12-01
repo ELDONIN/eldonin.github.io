@@ -17,12 +17,12 @@ export default function Project() {
       <CanvasHost
         create={create}
         label="Странный аттрактор: облако точек, вращающееся в трёхмерном пространстве"
-        instructions="Клавиши влево и вправо или A и D переключают аттрактор, C включает и выключает режим камеры. Левая кнопка мыши вращает сцену, правая перемещает, колесо меняет масштаб. Изображение декоративно и текстом не дублируется."
+        instructions="Клавиши влево и вправо или A и D переключают аттрактор, C включает и выключает режим камеры. Левая кнопка мыши вращает сцену, правая перемещает, колесо меняет масштаб. На сенсорных экранах касание левой или правой половины переключает аттрактор. Изображение декоративно и текстом не дублируется."
       />
       <div className={styles.label} aria-live="polite">
         <p className={styles.title}>{name}</p>
         <p className={styles.hint} lang="en">
-          ← → / A D — switch · C — camera · LMB rotate · RMB pan · wheel zoom
+          ← → / A D — switch · C — camera · LMB rotate · RMB pan · wheel zoom · tap sides — switch
         </p>
       </div>
     </div>

@@ -54,7 +54,7 @@ src/
 │   └── links/              # список ссылок
 ├── shared/                 # общее, не знает о верхних слоях
 │   ├── config/             # SITE_URL, SITE_NAME, SITE_YEAR, геометрия логотипа
-│   ├── lib/host/           # хуки хоста, размеры, палитра, арбитр клавиш
+│   ├── lib/host/           # хуки хоста, размеры, палитра, арбитр клавиш, тап-навигация
 │   ├── lib/                # cx, theme, useTheme, seo
 │   └── ui/                 # CanvasHost, Footer, InView, PaneLoader, ErrorScreen
 └── types/                  # глобальные объявления (*.d.ts)

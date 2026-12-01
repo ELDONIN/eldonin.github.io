@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { isNextNavigationKey, isPrevNavigationKey, wrapIndex } from '@/shared/lib/host/navigation'
+import { attachTapSides } from '@/shared/lib/host/tap'
 import { useGlobalKeys } from '@/shared/lib/host/useGlobalKeys'
 import { SunriseSunsetClock } from './ui/SunriseSunsetClock'
 import { RotaryDialClock } from './ui/RotaryDialClock'
@@ -20,14 +22,6 @@ const CLOCKS = [
   { title: 'Binary Clock', hasMap: false },
   { title: 'Orbit Like Clock', hasMap: false },
 ] as const
-
-function isNextKey(key: string): boolean {
-  return key === 'ArrowRight' || key === 'd' || key === 'D' || key === 'в' || key === 'В'
-}
-
-function isPrevKey(key: string): boolean {
-  return key === 'ArrowLeft' || key === 'a' || key === 'A' || key === 'ф' || key === 'Ф'
-}
 
 export default function Project() {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -66,36 +60,36 @@ export default function Project() {
       return
     }
 
-    if (isNextKey(event.key)) {
+    if (isNextNavigationKey(event.key)) {
       event.preventDefault()
-      setIndex((current) => (current + 1) % CLOCKS.length)
+      setIndex((current) => wrapIndex(current, 1, CLOCKS.length))
       setMapOpen(false)
       return
     }
 
-    if (isPrevKey(event.key)) {
+    if (isPrevNavigationKey(event.key)) {
       event.preventDefault()
-      setIndex((current) => (current - 1 + CLOCKS.length) % CLOCKS.length)
+      setIndex((current) => wrapIndex(current, -1, CLOCKS.length))
       setMapOpen(false)
     }
   })
 
+  // Тап по половине проекта, а не по всему окну: шапка и кнопка темы не листают часы.
   useEffect(() => {
-    const onPointerUp = (event: PointerEvent): void => {
-      if (!isMobile || event.pointerType === 'mouse') return
-      if (event.clientX >= window.innerWidth / 2) {
-        setIndex((current) => (current + 1) % CLOCKS.length)
-      } else {
-        setIndex((current) => (current - 1 + CLOCKS.length) % CLOCKS.length)
-      }
-      setMapOpen(false)
-    }
-
-    window.addEventListener('pointerup', onPointerUp)
-    return () => {
-      window.removeEventListener('pointerup', onPointerUp)
-    }
-  }, [isMobile])
+    if (mapOpen) return
+    const root = rootRef.current
+    if (!root) return
+    return attachTapSides(root, {
+      onPrev: () => {
+        setIndex((current) => wrapIndex(current, -1, CLOCKS.length))
+        setMapOpen(false)
+      },
+      onNext: () => {
+        setIndex((current) => wrapIndex(current, 1, CLOCKS.length))
+        setMapOpen(false)
+      },
+    })
+  }, [mapOpen])
 
   const current = CLOCKS[index] ?? CLOCKS[0]
   const hint = isMobile ? MOBILE_HINT : DESKTOP_HINT

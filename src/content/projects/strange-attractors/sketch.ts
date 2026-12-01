@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- матрицы гарантированно 3×3 */
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
 import { claimGlobalKeys } from '@/shared/lib/host/keys'
+import { isNextNavigationKey, isPrevNavigationKey, wrapIndex } from '@/shared/lib/host/navigation'
+import { attachTapSides } from '@/shared/lib/host/tap'
 import { createCameraController } from './camera'
 import { attractors, type Attractor, type Particle } from './definitions'
 import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
@@ -230,8 +232,7 @@ export function createSketch(
   }
 
   function switchAttractor(direction: number): void {
-    currentAttractorIndex =
-      (currentAttractorIndex + direction + attractors.length) % attractors.length
+    currentAttractorIndex = wrapIndex(currentAttractorIndex, direction, attractors.length)
     simulationAccumulatorMs = 0
     camera.resetCameraModeOffsets()
     seedParticles()
@@ -241,12 +242,12 @@ export function createSketch(
 
   function handleKeydown(event: KeyboardEvent): void {
     const key = event.key.toLowerCase()
-    if (key === 'c' || key === 'с') {
-      camera.setCameraModeEnabled(!camera.state.enabled)
-    } else if (event.key === 'ArrowLeft' || key === 'a' || key === 'ф') {
+    if (isPrevNavigationKey(event.key)) {
       switchAttractor(-1)
-    } else if (event.key === 'ArrowRight' || key === 'd' || key === 'в') {
+    } else if (isNextNavigationKey(event.key)) {
       switchAttractor(1)
+    } else if (key === 'c' || key === 'с') {
+      camera.setCameraModeEnabled(!camera.state.enabled)
     }
   }
 
@@ -283,6 +284,14 @@ export function createSketch(
   canvas.addEventListener('wheel', onWheel, { passive: false })
   canvas.addEventListener('dblclick', onDoubleClick)
   canvas.addEventListener('pointerleave', onPointerLeave)
+  const releaseTapSides = attachTapSides(canvas, {
+    onPrev: () => {
+      switchAttractor(-1)
+    },
+    onNext: () => {
+      switchAttractor(1)
+    },
+  })
   const releaseKeys = claimGlobalKeys(canvas, handleKeydown)
 
   seedParticles()
@@ -342,6 +351,7 @@ export function createSketch(
       canvas.removeEventListener('wheel', onWheel)
       canvas.removeEventListener('dblclick', onDoubleClick)
       canvas.removeEventListener('pointerleave', onPointerLeave)
+      releaseTapSides()
       releaseKeys()
       stopThemeObserver()
     },

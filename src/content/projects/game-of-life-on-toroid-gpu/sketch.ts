@@ -2,6 +2,7 @@
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
 import { claimGlobalKeys } from '@/shared/lib/host/keys'
 import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
+import { pinchDistance, pinchZoom } from './lib/pinch'
 
 interface Vec3 {
   x: number
@@ -26,6 +27,15 @@ interface ResetAnim {
   spinDelta: Vec3
 }
 
+interface PinchState {
+  distance: number
+  zoom: number
+  panX: number
+  panY: number
+  midX: number
+  midY: number
+}
+
 interface State {
   width: number
   height: number
@@ -45,6 +55,8 @@ interface State {
   running: boolean
   dragging: boolean
   dragMode: 'rotate' | 'pan' | 'draw' | null
+  activePointers: Map<number, { x: number; y: number }>
+  pinch: PinchState | null
   lastArcballVector: Vec3
   lastPointer: { x: number; y: number }
   panOffset: { x: number; y: number }
@@ -100,6 +112,8 @@ const CONFIG = {
   zoomStep: 0.004,
   minZoom: 0.55,
   maxZoom: 4.8,
+  fitRadiusFraction: 0.42,
+  minSceneScale: 0.35,
   cellCount: 2000 * 700,
   lightDirection: normalize({ x: -0.45, y: -0.9, z: 1 }),
   initialViewQuaternion: quaternionFromEuler({ x: -0.78, y: 0.3, z: 0 }),
@@ -497,6 +511,8 @@ export function createSketch(
       running: true,
       dragging: false,
       dragMode: null,
+      activePointers: new Map(),
+      pinch: null,
       lastArcballVector: { x: 0, y: 0, z: 1 },
       lastPointer: { x: 0, y: 0 },
       panOffset: { x: 0, y: 0 },
@@ -977,6 +993,62 @@ export function createSketch(
     }
   }
 
+  function getPinchPoints(): [{ x: number; y: number }, { x: number; y: number }] | null {
+    if (state.activePointers.size < 2) return null
+    const points = [...state.activePointers.values()]
+    const first = points[0]
+    const second = points[1]
+    if (!first || !second) return null
+    return [first, second]
+  }
+
+  function startPinch(): void {
+    const points = getPinchPoints()
+    if (!points) return
+    const [first, second] = points
+    state.pinch = {
+      distance: pinchDistance(first, second),
+      zoom: state.zoom,
+      panX: state.panOffset.x,
+      panY: state.panOffset.y,
+      midX: (first.x + second.x) / 2,
+      midY: (first.y + second.y) / 2,
+    }
+    state.dragMode = null
+  }
+
+  function updatePinch(): void {
+    const pinch = state.pinch
+    const points = getPinchPoints()
+    if (!pinch || !points) return
+    const [first, second] = points
+    const midX = (first.x + second.x) / 2
+    const midY = (first.y + second.y) / 2
+    const maxZoom = state.viewMode === 'flat' ? CONFIG.maxFlatZoom : CONFIG.maxZoom
+    const nextZoom = pinchZoom(
+      pinch.zoom,
+      pinch.distance,
+      pinchDistance(first, second),
+      CONFIG.minZoom,
+      maxZoom,
+    )
+    if (state.viewMode === 'flat') {
+      const rect = canvas.getBoundingClientRect()
+      const ratio = nextZoom / pinch.zoom
+      const startX = pinch.midX - rect.left - rect.width * 0.5
+      const startY = pinch.midY - rect.top - rect.height * 0.5
+      const currentX = midX - rect.left - rect.width * 0.5
+      const currentY = midY - rect.top - rect.height * 0.5
+      // Точка под пальцами остаётся на месте при изменении масштаба.
+      state.panOffset.x = currentX - (startX - pinch.panX) * ratio
+      state.panOffset.y = currentY - (startY - pinch.panY) * ratio
+    } else {
+      state.panOffset.x = pinch.panX + (midX - pinch.midX)
+      state.panOffset.y = pinch.panY + (midY - pinch.midY)
+    }
+    state.zoom = nextZoom
+  }
+
   function getCurrentStateTexture(): WebGLTexture {
     return state.stateTextures[state.currentStateIndex]!
   }
@@ -1325,6 +1397,15 @@ export function createSketch(
   function handlePointerDown(event: PointerEvent): void {
     cancelResetAnimation()
     updateArcballBounds(canvas.getBoundingClientRect())
+    if (event.pointerType === 'touch') {
+      state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (state.activePointers.size >= 2) {
+        if (!state.pinch) startPinch()
+        state.dragging = true
+        canvas.setPointerCapture(event.pointerId)
+        return
+      }
+    }
     if (event.button === 2) {
       state.dragMode = 'draw'
       state.brushSeed = { x: Math.random() * 1000, y: Math.random() * 1000 }
@@ -1348,6 +1429,15 @@ export function createSketch(
   }
 
   function handlePointerMove(event: PointerEvent): void {
+    const touchPoint = state.activePointers.get(event.pointerId)
+    if (touchPoint) {
+      touchPoint.x = event.clientX
+      touchPoint.y = event.clientY
+    }
+    if (state.pinch) {
+      updatePinch()
+      return
+    }
     if (!state.dragging) return
     if (state.dragMode === 'draw') {
       paintStroke(state.lastPointer.x, state.lastPointer.y, event.clientX, event.clientY)
@@ -1372,6 +1462,8 @@ export function createSketch(
   function resetDraggingState(): void {
     state.dragging = false
     state.dragMode = null
+    state.pinch = null
+    state.activePointers.clear()
   }
 
   function stopDragging(event: PointerEvent): void {
@@ -1436,15 +1528,27 @@ export function createSketch(
       )
       const shortestSide = Math.min(rectW, rectH)
       const isPortrait = rectH > rectW
-      const scale = clamp(shortestSide / 390, 0.68, 1.12)
+      const baseScale = clamp(shortestSide / 390, 0.68, 1.12)
+      const cameraDistance = CONFIG.baseCameraDistance * (isPortrait ? 0.95 : 1)
+      const projectionBase = CONFIG.baseProjectionScale * (isPortrait ? 0.82 : 1)
+      const outerRadiusBase =
+        CONFIG.baseMajorRadius * (isPortrait ? 0.9 : 1) +
+        CONFIG.baseMinorRadius * (isPortrait ? 0.92 : 1)
+      // Радиус тора на экране ≈ projectionScale × R / cameraDistance.
+      // Подбираем масштаб так, чтобы он занимал не больше fitRadiusFraction меньшей стороны.
+      const fitScale = Math.sqrt(
+        (CONFIG.fitRadiusFraction * shortestSide * cameraDistance) /
+          (projectionBase * outerRadiusBase),
+      )
+      const scale = clamp(Math.min(baseScale, fitScale), CONFIG.minSceneScale, 1.12)
       state.width = rectW
       state.height = rectH
       state.aspect = rectW / Math.max(rectH, 1)
       state.sceneMetrics = createSceneMetrics({
-        majorRadius: CONFIG.baseMajorRadius * (isPortrait ? scale * 0.9 : scale),
-        minorRadius: CONFIG.baseMinorRadius * (isPortrait ? scale * 0.92 : scale),
-        cameraDistance: CONFIG.baseCameraDistance * (isPortrait ? 0.95 : 1),
-        projectionScale: CONFIG.baseProjectionScale * (isPortrait ? scale * 0.82 : scale),
+        majorRadius: CONFIG.baseMajorRadius * (isPortrait ? 0.9 : 1) * scale,
+        minorRadius: CONFIG.baseMinorRadius * (isPortrait ? 0.92 : 1) * scale,
+        cameraDistance,
+        projectionScale: projectionBase * scale,
       })
       state.fieldOfView = 2 * Math.atan(rectH / (2 * state.sceneMetrics.projectionScale))
       const nextCanvasWidth = Math.round(rectW * ratio)
@@ -1461,6 +1565,7 @@ export function createSketch(
       render()
     },
     dispose() {
+      resetDraggingState()
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerup', onPointerUp)

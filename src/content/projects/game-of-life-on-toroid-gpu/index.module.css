@@ -6,6 +6,11 @@
   overflow: hidden;
 }
 
+/* Жест двумя пальцами должен получать canvas, а не масштабировать страницу. */
+.root canvas {
+  touch-action: none;
+}
+
 .helpHint {
   position: absolute;
   right: 16px;

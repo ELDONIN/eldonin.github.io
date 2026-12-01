@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { computeBufferSize } from '@/shared/lib/host/size'
 import { useActive } from '@/shared/lib/host/useActive'
 import { useElementSize } from '@/shared/lib/host/useElementSize'
+import { VisuallyHidden } from '@/shared/ui/VisuallyHidden/VisuallyHidden'
 import styles from './CanvasHost.module.css'
 
 export interface HostSize {
@@ -25,8 +26,17 @@ export interface Sketch {
 
 export type SketchFactory = (canvas: HTMLCanvasElement, host: HostControls) => Sketch
 
+interface CanvasHostProps {
+  create: SketchFactory
+  /** Доступное имя холста: что показывает проект. */
+  label: string
+  /** Текстовое описание и управление для скринридера (docs/PROJECTS.md §6). */
+  instructions: string
+}
+
 /** Создаёт <canvas> на всю область, следит за размером, DPR и крутит rAF. */
-export function CanvasHost({ create }: { create: SketchFactory }) {
+export function CanvasHost({ create, label, instructions }: CanvasHostProps) {
+  const hintId = useId()
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const { width, height } = useElementSize(containerRef)
@@ -161,7 +171,16 @@ export function CanvasHost({ create }: { create: SketchFactory }) {
 
   return (
     <div ref={containerRef} className={styles.host}>
-      <canvas ref={canvasRef} className={styles.canvas} />
+      <canvas
+        ref={canvasRef}
+        className={styles.canvas}
+        role="img"
+        aria-label={label}
+        aria-describedby={hintId}
+      />
+      <VisuallyHidden as="p" id={hintId}>
+        {instructions}
+      </VisuallyHidden>
     </div>
   )
 }

@@ -16,10 +16,22 @@ export function Mermaid({ code }: { code: string }) {
   )
 }
 
+/**
+ * Запасная палитра: диаграмма успевает отрисоваться, пока токены темы ещё недоступны.
+ * Единственное разрешённое исключение из правила «только токены» (docs/PROJECTS.md §4).
+ */
+const FALLBACK_COLORS = {
+  background: '#0e0e11',
+  foreground: '#e6e4e0',
+  border: '#26262b',
+  muted: '#94928d',
+  codeBackground: '#15151a',
+} as const
+
 /** Палитра диаграммы повторяет токены сайта. */
 function applyTheme(mermaid: MermaidApi): void {
   const tokens = readHostTokens()
-  const background = tokens.background || '#0e0e11'
+  const background = tokens.background || FALLBACK_COLORS.background
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
@@ -27,10 +39,10 @@ function applyTheme(mermaid: MermaidApi): void {
     themeVariables: {
       background,
       primaryColor: background,
-      primaryTextColor: tokens.foreground || '#e6e4e0',
-      primaryBorderColor: tokens.border || '#26262b',
-      lineColor: tokens.muted || '#94928d',
-      secondaryColor: tokens.codeBackground || '#15151a',
+      primaryTextColor: tokens.foreground || FALLBACK_COLORS.foreground,
+      primaryBorderColor: tokens.border || FALLBACK_COLORS.border,
+      lineColor: tokens.muted || FALLBACK_COLORS.muted,
+      secondaryColor: tokens.codeBackground || FALLBACK_COLORS.codeBackground,
       tertiaryColor: background,
     },
   })

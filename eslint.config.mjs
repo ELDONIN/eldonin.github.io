@@ -66,6 +66,12 @@ export default [
           message:
             'В проектах используйте useActive/InView, а не прямой IntersectionObserver (AGENTS.md).',
         },
+        {
+          selector:
+            "CallExpression[callee.property.name='addEventListener'][callee.object.name='window'][arguments.0.value='keydown']",
+          message:
+            'Глобальные клавиши проекта идут через shared/lib/host/keys (ADR 0011). Исключение — spoc-emulator с фокусом внутри экрана.',
+        },
       ],
     },
   },

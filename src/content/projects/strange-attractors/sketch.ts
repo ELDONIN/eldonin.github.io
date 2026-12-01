@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- матрицы гарантированно 3×3 */
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
+import { claimGlobalKeys } from '@/shared/lib/host/keys'
 import { createCameraController } from './camera'
 import { attractors, type Attractor, type Particle } from './definitions'
 import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
@@ -282,7 +283,7 @@ export function createSketch(
   canvas.addEventListener('wheel', onWheel, { passive: false })
   canvas.addEventListener('dblclick', onDoubleClick)
   canvas.addEventListener('pointerleave', onPointerLeave)
-  window.addEventListener('keydown', handleKeydown)
+  const releaseKeys = claimGlobalKeys(canvas, handleKeydown)
 
   seedParticles()
   onNameChange(getCurrentAttractor().name)
@@ -341,7 +342,7 @@ export function createSketch(
       canvas.removeEventListener('wheel', onWheel)
       canvas.removeEventListener('dblclick', onDoubleClick)
       canvas.removeEventListener('pointerleave', onPointerLeave)
-      window.removeEventListener('keydown', handleKeydown)
+      releaseKeys()
       stopThemeObserver()
     },
   }

@@ -1,9 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useAnimationFrame } from '@/shared/lib/host/useAnimationFrame'
 import { useElementSize } from '@/shared/lib/host/useElementSize'
+import { useGlobalKeys } from '@/shared/lib/host/useGlobalKeys'
 import { useVisible } from '@/shared/lib/host/useVisible'
+import { VisuallyHidden } from '@/shared/ui/VisuallyHidden/VisuallyHidden'
 import { createAsciiEngine, type AsciiEngine } from './engine'
 import { TerminalView } from './ui/TerminalView'
 import type { ProgramOutput } from './types'
@@ -27,6 +29,7 @@ function loadFont(): Promise<void> {
 }
 
 export default function Project() {
+  const hintId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLSpanElement>(null)
@@ -97,9 +100,6 @@ export default function Project() {
     const terminal = terminalRef.current
     if (!terminal) return
 
-    const onKeyDown = (event: KeyboardEvent): void => {
-      engine.keyDown(event)
-    }
     const onPointerMove = (event: PointerEvent): void => {
       engine.pointerMove(event)
     }
@@ -121,7 +121,6 @@ export default function Project() {
       event.preventDefault()
     }
 
-    window.addEventListener('keydown', onKeyDown)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     terminal.addEventListener('pointerdown', onPointerDown)
@@ -129,7 +128,6 @@ export default function Project() {
     terminal.addEventListener('dblclick', onDoubleClick)
     terminal.addEventListener('contextmenu', onContextMenu)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       terminal.removeEventListener('pointerdown', onPointerDown)
@@ -138,6 +136,15 @@ export default function Project() {
       terminal.removeEventListener('contextmenu', onContextMenu)
     }
   }, [engine])
+
+  // Клавиши получает только активный блок: арбитр не даёт двум проектам спорить (ADR 0011).
+  useGlobalKeys(
+    terminalRef,
+    (event) => {
+      engine?.keyDown(event)
+    },
+    engine !== null,
+  )
 
   useAnimationFrame(
     (time) => {
@@ -162,11 +169,17 @@ export default function Project() {
           tabIndex={0}
           role="application"
           aria-label="ASCII Collection"
+          aria-describedby={hintId}
           style={{ cursor }}
         >
           <TerminalView screen={screen} />
         </div>
       </div>
+      <VisuallyHidden as="p" id={hintId}>
+        ASCII Collection — терминал с программами: 3D-рендер, игра «Жизнь», змейка и просмотр
+        ASCII-арта. Стрелки выбирают пункт меню, Enter запускает, Esc выходит из программы. Колесо
+        мыши прокручивает экран, двойной клик открывает программу.
+      </VisuallyHidden>
       <span className={styles.measure} ref={measureRef} aria-hidden="true">
         M
       </span>

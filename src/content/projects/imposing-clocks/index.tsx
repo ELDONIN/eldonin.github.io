@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useGlobalKeys } from '@/shared/lib/host/useGlobalKeys'
 import { SunriseSunsetClock } from './ui/SunriseSunsetClock'
 import { RotaryDialClock } from './ui/RotaryDialClock'
 import { RetrogradeClock } from './ui/RetrogradeClock'
@@ -29,6 +30,7 @@ function isPrevKey(key: string): boolean {
 }
 
 export default function Project() {
+  const rootRef = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(0)
   const [mapOpen, setMapOpen] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
@@ -45,39 +47,40 @@ export default function Project() {
     }
   }, [])
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  // Клавиши получает только активный блок: арбитр не даёт двум проектам спорить (ADR 0011).
+  useGlobalKeys(rootRef, (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 
-      const mapShortcut =
-        event.key === 'm' || event.key === 'M' || event.key === 'ь' || event.key === 'Ь'
+    const mapShortcut =
+      event.key === 'm' || event.key === 'M' || event.key === 'ь' || event.key === 'Ь'
 
-      if (CLOCKS[index]?.hasMap && mapShortcut) {
-        event.preventDefault()
-        setMapOpen((open) => !open)
-        return
-      }
-
-      if (mapOpen && event.key === 'Escape') {
-        event.preventDefault()
-        setMapOpen(false)
-        return
-      }
-
-      if (isNextKey(event.key)) {
-        event.preventDefault()
-        setIndex((current) => (current + 1) % CLOCKS.length)
-        setMapOpen(false)
-        return
-      }
-
-      if (isPrevKey(event.key)) {
-        event.preventDefault()
-        setIndex((current) => (current - 1 + CLOCKS.length) % CLOCKS.length)
-        setMapOpen(false)
-      }
+    if (CLOCKS[index]?.hasMap && mapShortcut) {
+      event.preventDefault()
+      setMapOpen((open) => !open)
+      return
     }
 
+    if (mapOpen && event.key === 'Escape') {
+      event.preventDefault()
+      setMapOpen(false)
+      return
+    }
+
+    if (isNextKey(event.key)) {
+      event.preventDefault()
+      setIndex((current) => (current + 1) % CLOCKS.length)
+      setMapOpen(false)
+      return
+    }
+
+    if (isPrevKey(event.key)) {
+      event.preventDefault()
+      setIndex((current) => (current - 1 + CLOCKS.length) % CLOCKS.length)
+      setMapOpen(false)
+    }
+  })
+
+  useEffect(() => {
     const onPointerUp = (event: PointerEvent): void => {
       if (!isMobile || event.pointerType === 'mouse') return
       if (event.clientX >= window.innerWidth / 2) {
@@ -88,19 +91,17 @@ export default function Project() {
       setMapOpen(false)
     }
 
-    window.addEventListener('keydown', onKeyDown)
     window.addEventListener('pointerup', onPointerUp)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('pointerup', onPointerUp)
     }
-  }, [index, isMobile, mapOpen])
+  }, [isMobile])
 
   const current = CLOCKS[index] ?? CLOCKS[0]
   const hint = isMobile ? MOBILE_HINT : DESKTOP_HINT
 
   return (
-    <div className={s('clock-root')}>
+    <div className={s('clock-root')} ref={rootRef}>
       <div className={s('stage')}>
         <section className={s('clock-view')}>
           {index === 0 ? (
@@ -118,7 +119,7 @@ export default function Project() {
       </div>
       <aside className={s('clock-caption')} aria-live="polite">
         <h2 className={s('clock-caption-title')}>{current.title}</h2>
-        <p className={s('clock-caption-hint')}>
+        <p className={s('clock-caption-hint')} lang="en">
           {hint}
           {current.hasMap ? ` | ${MAP_SHORTCUT_HINT}` : ''}
         </p>

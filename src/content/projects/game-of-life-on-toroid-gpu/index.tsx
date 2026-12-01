@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CanvasHost, type SketchFactory } from '@/shared/ui/CanvasHost/CanvasHost'
 import { createSketch } from './sketch'
 import styles from './index.module.css'
@@ -9,6 +9,19 @@ export default function Project() {
   const [helpOpen, setHelpOpen] = useState(false)
   const helpOpenRef = useRef(false)
   helpOpenRef.current = helpOpen
+  const helpButtonRef = useRef<HTMLButtonElement>(null)
+  const helpDialogRef = useRef<HTMLDivElement>(null)
+
+  // Диалог справки: фокус внутрь при открытии и возврат на кнопку при закрытии.
+  useEffect(() => {
+    if (!helpOpen) return
+    const dialog = helpDialogRef.current
+    const button = helpButtonRef.current
+    dialog?.focus()
+    return () => {
+      button?.focus()
+    }
+  }, [helpOpen])
 
   const create = useCallback<SketchFactory>((canvas, host) => {
     return createSketch(canvas, host, {
@@ -23,10 +36,16 @@ export default function Project() {
 
   return (
     <div className={styles.root}>
-      <CanvasHost create={create} />
+      <CanvasHost
+        create={create}
+        label="Игра «Жизнь» на торе: объёмная сетка живых клеток"
+        instructions="H открывает и закрывает эту справку. R сбрасывает вид, G ставит симуляцию на паузу, S включает авто-вращение, D переключает объёмный и плоский вид. Левая кнопка мыши вращает сцену, правая рисует живые клетки, средняя перемещает, колесо меняет масштаб."
+      />
       <button
         type="button"
         className={styles.helpHint}
+        ref={helpButtonRef}
+        aria-haspopup="dialog"
         onClick={() => {
           setHelpOpen(true)
         }}
@@ -40,11 +59,17 @@ export default function Project() {
           role="dialog"
           aria-modal="true"
           aria-label="Controls"
+          aria-describedby="gol-help-hint"
+          tabIndex={-1}
+          ref={helpDialogRef}
           onClick={(event) => {
             if (event.target === event.currentTarget) closeHelp()
           }}
         >
           <div className={styles.helpWindow} lang="en">
+            <p id="gol-help-hint" className={styles.helpHintText}>
+              Press Escape to close this help.
+            </p>
             <dl>
               <dt>Left mouse drag</dt>
               <dd>Rotate the torus (pan in flat view)</dd>

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import styles from './index.module.css'
 
 const BASE = '/projects/spoc-emulator'
+const HINT_ID = 'spoc-keyboard-hint'
 
 interface V86Emulator {
   destroy(): Promise<void>
@@ -462,6 +463,7 @@ export default function Project() {
       void start()
     }
 
+    // eslint-disable-next-line no-restricted-syntax -- spoc-emulator: клавиши только при фокусе внутри экрана (docs/PROJECTS.md §5)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
     screenEl.addEventListener('blur', clearKeyboard)
@@ -495,7 +497,7 @@ export default function Project() {
       </header>
 
       <section className={styles.stage} ref={stageRef} aria-label="Экран эмулятора">
-        <div className={styles.screen} ref={screenRef} tabIndex={0}>
+        <div className={styles.screen} ref={screenRef} tabIndex={0} aria-describedby={HINT_ID}>
           <div className={styles.text} />
           <canvas />
         </div>
@@ -523,7 +525,7 @@ export default function Project() {
           На весь экран
         </button>
       </section>
-      <p className={styles.hint}>
+      <p className={styles.hint} id={HINT_ID}>
         Эмулятор работает с физической клавиатурой: кликните по экрану, чтобы он получил фокус.
         Клавиша CODE — это Alt (на Mac — Option). Alt+Enter подтверждает форму целиком; если везде
         просто нажимать Alt+Enter, получатся данные миссии STS-31.

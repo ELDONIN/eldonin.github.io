@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- WebGL-локации проверены при линковке */
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
+import { claimGlobalKeys } from '@/shared/lib/host/keys'
 import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
 
 interface Vec3 {
@@ -462,6 +463,7 @@ export function createSketch(
     density: gl.getUniformLocation(brushProgram, 'uDensity'),
   }
   const quadBuffer = createFullscreenQuad(gl)
+  let releaseKeys: (() => void) | null = null
 
   configureGl()
   initializeMesh()
@@ -1420,7 +1422,7 @@ export function createSketch(
     canvas.addEventListener('pointercancel', onPointerCancel)
     canvas.addEventListener('contextmenu', onContextMenu)
     canvas.addEventListener('wheel', onWheel, { passive: false })
-    window.addEventListener('keydown', onKeyDown)
+    releaseKeys = claimGlobalKeys(canvas, onKeyDown)
   }
 
   return {
@@ -1466,7 +1468,8 @@ export function createSketch(
       canvas.removeEventListener('pointercancel', onPointerCancel)
       canvas.removeEventListener('contextmenu', onContextMenu)
       canvas.removeEventListener('wheel', onWheel)
-      window.removeEventListener('keydown', onKeyDown)
+      releaseKeys?.()
+      releaseKeys = null
       stopThemeObserver()
       // Контекст мог быть потерян — тогда delete* всё равно безопасны (no-op).
       state.stateTextures.forEach((texture) => {

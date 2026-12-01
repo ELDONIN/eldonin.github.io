@@ -150,3 +150,10 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* reduced motion: сцена появляется без плавного проявления, жест и звук не меняются */
+@media (prefers-reduced-motion: reduce) {
+  .stage {
+    transition: none;
+  }
+}

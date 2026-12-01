@@ -54,7 +54,7 @@ src/
 │   └── links/              # список ссылок
 ├── shared/                 # общее, не знает о верхних слоях
 │   ├── config/             # SITE_URL, SITE_NAME, SITE_YEAR, геометрия логотипа
-│   ├── lib/host/           # хуки хоста, размеры, палитра
+│   ├── lib/host/           # хуки хоста, размеры, палитра, арбитр клавиш
 │   ├── lib/                # cx, theme, useTheme, seo
 │   └── ui/                 # CanvasHost, Footer, InView, PaneLoader, ErrorScreen
 └── types/                  # глобальные объявления (*.d.ts)
@@ -106,7 +106,7 @@ DOM/SVG-проекты переключаются CSS-токенами авто�
 
 ## 4. Токены темы
 
-Единственный канонический список токенов. Значения задаются в `src/app/globals.css`; другие документы ссылаются сюда. Литералы цветов и размеров вне токенов запрещены, кроме собственной палитры проекта (см. [PROJECTS.md](PROJECTS.md)) и статического `public/favicon.svg`.
+Единственный канонический список токенов. Значения задаются в `src/app/globals.css`; другие документы ссылаются сюда. Литералы цветов и размеров вне токенов запрещены, кроме собственной палитры проекта (см. [PROJECTS.md](PROJECTS.md)), `FALLBACK_COLORS` в `Mermaid.tsx` и статического `public/favicon.svg`.
 
 | Токен               | Назначение                          |
 | ------------------- | ----------------------------------- |
@@ -147,7 +147,7 @@ DOM/SVG-проекты переключаются CSS-токенами авто�
 - Переиспользуемая логика без знания о конкретном контенте — `src/features`.
 - Общий UI, хуки, тема, SEO, конфиг сайта — `src/shared`.
 - Код проекта не импортирует `features` и `content`: ему доступен только `shared`.
-- Прямые `requestAnimationFrame`, `ResizeObserver`, `IntersectionObserver` в проектах и виджетах запрещены линтером: используйте `CanvasHost` и хуки `shared/lib/host`.
+- Прямые `requestAnimationFrame`, `ResizeObserver`, `IntersectionObserver` и `window.addEventListener('keydown', …)` в проектах и виджетах запрещены линтером: используйте `CanvasHost`, хуки `shared/lib/host` и арбитр `keys`.
 
 ## 6. Инварианты
 

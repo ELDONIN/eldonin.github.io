@@ -666,3 +666,10 @@
     border-radius: 20px;
   }
 }
+
+/* reduced motion: индикаторы меняют состояние мгновенно, управление остаётся рабочим */
+@media (prefers-reduced-motion: reduce) {
+  .binary-led {
+    transition: none;
+  }
+}

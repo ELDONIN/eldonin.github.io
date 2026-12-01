@@ -17,7 +17,7 @@
 - `src/content/projects/**` и `src/content/widgets/**` импортируют `shared`, файлы своей папки и npm-пакеты из allowlist (`src/architecture.test.ts`).
 - `features` не импортируют друг друга и `content`; `shared` не знает о верхних слоях.
 - `node:fs` — только в `features/articles/lib/`, `content/articles.source.ts` и тестах `*.test.ts`.
-- Прямые `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в проектах и виджетах запрещены линтером: используйте `CanvasHost` и `shared/lib/host`.
+- Прямые `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` в проектах и виджетах запрещены линтером: используйте `CanvasHost` и `shared/lib/host`. Прямой `window.addEventListener('keydown', …)` — тоже: клавиши идут через арбитр `shared/lib/host/keys` (ADR 0011), исключение — `spoc-emulator` с фокусом внутри экрана.
 
 ## Контент
 
@@ -55,6 +55,7 @@
 | ------------------------------------------------------------- | ------ | -------- | ----- |
 | Слои и импорты                                                | да     | да       | —     |
 | rAF/ResizeObserver/IntersectionObserver в проектах и виджетах | да     | —        | —     |
+| Прямой `window` `keydown` в проектах и виджетах               | да     | —        | —     |
 | Закрытые теги                                                 | —      | да       | —     |
 | Медиа, ссылки, якоря, размер 50 МБ                            | —      | да       | —     |
 | Токены и docs                                                 | —      | да       | —     |

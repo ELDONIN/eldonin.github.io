@@ -52,6 +52,12 @@
   color: var(--fg);
 }
 
+.helpHintText {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .helpWindow dl {
   display: grid;
   grid-template-columns: max-content 1fr;

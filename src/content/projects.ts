@@ -5,7 +5,7 @@ export const projects = [
     meta: {
       slug: 'game-of-life-on-toroid-gpu',
       title: 'Game Of Life On Toroid (GPU)',
-      description: 'Игра «Жизнь» Конвея на торе, с интерактивной камерой',
+      description: 'Игра «Жизнь» Конвея на торе с интерактивной камерой',
       createDate: '2026-03-31',
       updateDate: '2026-12-02',
       tags: ['visualization'],
@@ -47,6 +47,17 @@ export const projects = [
   },
   {
     meta: {
+      slug: 'perfect-road',
+      title: 'Perfect Road',
+      description: 'Калькулятор идеальной дороги для неидеального колеса',
+      createDate: '2026-12-01',
+      updateDate: '2026-12-01',
+      tags: ['visualization'],
+    },
+    load: () => import('./projects/perfect-road'),
+  },
+  {
+    meta: {
       slug: 'parasocial-silly-cat',
       title: 'Parasocial Silly Cat',
       description: 'Интерактивный котик',
@@ -71,23 +82,12 @@ export const projects = [
     meta: {
       slug: 'spoc-emulator',
       title: 'SPoC Shuttle Computer',
-      description: 'Бортовой компьютер шаттла NASA в браузере',
+      description: 'Эмулятор программы бортового компьютера шаттла NASA',
       createDate: '2026-11-04',
       updateDate: '2026-11-28',
       tags: ['simulator'],
     },
     load: () => import('./projects/spoc-emulator'),
-  },
-  {
-    meta: {
-      slug: 'perfect-road',
-      title: 'Perfect Road',
-      description: 'Дорога, по которой колесо заданной геометрии катится с ровной осью',
-      createDate: '2026-12-01',
-      updateDate: '2026-12-01',
-      tags: ['visualization'],
-    },
-    load: () => import('./projects/perfect-road'),
   },
 ] as const satisfies readonly ProjectEntry[]
 

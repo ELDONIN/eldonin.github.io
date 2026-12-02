@@ -1,4 +1,5 @@
-import { buildHintText, buildTable, composeView, stepIndex } from './core'
+import { buildHintText, composeView, stepIndex } from './core'
+import { buildCardGrid, cardArt } from './cards'
 import { createColorPanel } from './programs/color'
 import { createResetPanel } from './programs/reset'
 import type {
@@ -6,7 +7,6 @@ import type {
   AppContext,
   Hit,
   HitAction,
-  Mark,
   PanelApi,
   PanelResult,
   SettingsApi,
@@ -14,9 +14,8 @@ import type {
 } from './types'
 
 // Настройки: Color change и Reset data. Показываются только во вкладке SETTINGS главной
-// страницы (renderInline): подсветка пункта под мышью или выбранного стрелками, выбор мышью.
-
-const SECTION_WIDTH = 22
+// страницы (renderInline): карточки с мини-артами, подсветка под мышью или выбранной стрелками,
+// выбор мышью и клавиатурой.
 
 interface SettingsState {
   view: number | null
@@ -68,29 +67,31 @@ export function createSettings(): SettingsApi {
     state.hits = []
   }
 
-  function sectionsView(): PanelResult {
-    const labels = panels.map((panel) => panel.label)
-    const table = buildTable(
-      [SECTION_WIDTH],
-      ['Section'],
-      labels.map((label) => [label]),
-    )
-    const to = (table[0]?.length ?? 0) - 1
+  function sectionsView(maxWidth: number): PanelResult {
     const hot =
       state.hover && state.hover.kind === 'open' ? state.hover.item : state.kbd ? state.index : -1
-    const marks: Mark[] = []
-    const hits: Hit<HitAction>[] = labels.map((label, index) => ({
-      row: 3 + index,
-      from: 1,
-      to,
-      action: { kind: 'open', item: index },
-    }))
-    if (hot >= 0) {
-      marks.push({ row: 3 + hot, from: 1, to, cls: 'hl' })
-    }
+    const grid = buildCardGrid(
+      panels.map((panel) => ({ title: panel.label, art: cardArt(panel.id) })),
+      maxWidth,
+      hot,
+    )
+    const hits: Hit<HitAction>[] = grid.placements.flatMap((placement) => {
+      const rows: Hit<HitAction>[] = []
+      for (let row = placement.y; row < placement.y + placement.height; row += 1) {
+        rows.push({
+          row,
+          from: placement.x,
+          to: placement.x + placement.width,
+          action: { kind: 'open', item: placement.index },
+        })
+      }
+      return rows
+    })
 
-    const result: PanelResult = composeView<HitAction>([{ lines: table, marks, hits }])
-    result.hint = buildHintText([['UP/DOWN - Select', 'LMB/ENTER - Open']])
+    const result: PanelResult = composeView<HitAction>([
+      { lines: grid.lines, marks: grid.marks, hits },
+    ])
+    result.hint = buildHintText([['ARROWS - Select', 'LMB/ENTER - Open']])
     return result
   }
 
@@ -99,14 +100,14 @@ export function createSettings(): SettingsApi {
     layout: { maxRows: number; maxWidth: number },
   ): PanelResult {
     if (state.view === null) {
-      const content = sectionsView()
+      const content = sectionsView(layout.maxWidth)
       state.hits = content.hits
       return content
     }
     const panel = panels[state.view]
     const panelState = state.panelStates[state.view]
     if (!panel || panelState === undefined) {
-      const content = sectionsView()
+      const content = sectionsView(layout.maxWidth)
       state.hits = content.hits
       return content
     }
@@ -212,12 +213,17 @@ export function createSettings(): SettingsApi {
       return
     }
 
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    if (
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight'
+    ) {
       event.preventDefault()
       state.index = stepIndex(
         state.index,
         panels.length,
-        event.key === 'ArrowDown' ? 1 : -1,
+        event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1,
         wasKbd,
       )
     } else if (event.key === 'Enter' && wasKbd) {
@@ -228,8 +234,6 @@ export function createSettings(): SettingsApi {
 
   return {
     close,
-    // true, если текущий вид рисуется крупно (список разделов, Reset); карточки цветов - обычным шрифтом.
-    isBig: () => state.view === null || (panels[state.view]?.big ?? false),
     renderInline,
     setOrigin,
     pointerMove,

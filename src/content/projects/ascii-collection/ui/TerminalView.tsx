@@ -1,7 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import type { GridLayer, ProgramOutput, Row, Segment } from '../types'
+import type { ProgramOutput, Row, Segment } from '../types'
 import styles from '../index.module.css'
 
 function segmentClass(segment: Segment): string | undefined {
@@ -20,27 +20,6 @@ function RowView({ row }: { row: Row }) {
           {segment.text}
         </span>
       ))}
-    </div>
-  )
-}
-
-function LayerView({ layer }: { layer: GridLayer }) {
-  return (
-    <div
-      className={styles.bigLayer}
-      style={{ left: `${String(layer.xCh)}ch`, top: `${String(layer.yPx)}px` }}
-    >
-      <pre
-        className={styles.bigTerminal}
-        style={{
-          fontSize: `${String(16 * layer.scale)}px`,
-          lineHeight: `${String(16 * layer.scale)}px`,
-        }}
-      >
-        {layer.rows.map((row, index) => (
-          <RowView key={index} row={row} />
-        ))}
-      </pre>
     </div>
   )
 }
@@ -89,9 +68,6 @@ export function TerminalView({ screen }: { screen: ProgramOutput }) {
     <>
       {screen.rows.map((row, index) => (
         <RowView key={index} row={row} />
-      ))}
-      {screen.layers?.map((layer, index) => (
-        <LayerView key={`layer-${String(index)}`} layer={layer} />
       ))}
     </>
   )

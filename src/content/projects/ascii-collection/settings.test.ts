@@ -31,7 +31,7 @@ function createContext(): AppContext {
   }
 }
 
-describe('settings: список разделов', () => {
+describe('settings: карточки разделов', () => {
   it('показывает Color change и Reset data и умеет открыть панель', () => {
     const settings = createSettings()
     const ctx = createContext()
@@ -39,17 +39,39 @@ describe('settings: список разделов', () => {
     const text = view.lines.join('\n')
     expect(text).toContain('Color change')
     expect(text).toContain('Reset data')
-    expect(settings.isBig()).toBe(true)
 
     settings.onKeyDown(ctx, key('ArrowDown'))
     settings.onKeyDown(ctx, key('Enter'))
-    expect(settings.isBig()).toBe(false)
     expect(settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 }).lines.length).toBeGreaterThan(
       0,
     )
 
     settings.close()
-    expect(settings.isBig()).toBe(true)
+    expect(settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 }).lines.join('\n')).toContain(
+      'Color change',
+    )
+  })
+
+  it('Reset data сразу спрашивает подтверждение удаления всех данных', () => {
+    const settings = createSettings()
+    const ctx = createContext()
+    settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    settings.onKeyDown(ctx, key('ArrowDown'))
+    settings.onKeyDown(ctx, key('ArrowDown'))
+    settings.onKeyDown(ctx, key('Enter'))
+
+    const text = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 }).lines.join('\n')
+    expect(text).toContain('Reset all data?')
+    expect(text).toContain('Settings and saved progress will be deleted.')
+    expect(text).not.toContain('Current colors')
+    expect(text).not.toContain('My combinations')
+    expect(text).not.toContain('Game of Life')
+    expect(text).not.toContain('Snake')
+
+    settings.onKeyDown(ctx, key('n'))
+    expect(settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 }).lines.join('\n')).toContain(
+      'Color change',
+    )
   })
 
   it('wantsText ложно в списке разделов', () => {
@@ -62,9 +84,9 @@ describe('settings: список разделов', () => {
     settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
     settings.setOrigin(0, 0)
 
-    expect(settings.pointerMove(ctx, { row: 3, col: 2 })).toBe(true)
+    expect(settings.pointerMove(ctx, { row: 1, col: 2 })).toBe(true)
     const hovered = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
-    expect(hovered.marks.some((mark) => mark.row === 3)).toBe(true)
+    expect(hovered.marks.some((mark) => mark.row === 1)).toBe(true)
 
     settings.onKeyDown(ctx, key('ArrowDown'))
     settings.onKeyDown(ctx, key('Enter'))
@@ -73,9 +95,9 @@ describe('settings: список разделов', () => {
 
     const sections = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
     settings.setOrigin(0, 0)
-    expect(settings.pointerMove(ctx, { row: 3, col: 2 })).toBe(true)
+    expect(settings.pointerMove(ctx, { row: 1, col: 2 })).toBe(true)
     const afterReturn = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
-    expect(afterReturn.marks.some((mark) => mark.row === 3)).toBe(true)
+    expect(afterReturn.marks.some((mark) => mark.row === 1)).toBe(true)
     expect(sections.lines.join('\n')).toContain('Color change')
   })
 })

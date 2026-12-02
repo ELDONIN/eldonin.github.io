@@ -1,4 +1,4 @@
-import { buildHintText, buildTable, composeView, stepIndex } from '../core'
+import { buildHintText, composeView } from '../core'
 import type {
   AppContext,
   Hit,
@@ -10,33 +10,18 @@ import type {
   PanelView,
 } from '../types'
 
-// Панель настроек "Reset data". scope понимает ctx.resetData(scope).
-type ResetScope = 'all' | 'console' | 'schemes' | 'render3d' | 'gameoflife' | 'snake'
-
-const SCOPES: readonly { id: ResetScope; label: string }[] = [
-  { id: 'all', label: 'All data' },
-  { id: 'console', label: 'Current colors' },
-  { id: 'schemes', label: 'My combinations' },
-  { id: 'render3d', label: 'Render 3D' },
-  { id: 'gameoflife', label: 'Game of Life' },
-  { id: 'snake', label: 'Snake' },
-]
-const TABLE_WIDTH = 22
+// Панель "Reset data": сразу показывает подтверждение удаления всех данных.
 const YES = 0
 const NO = 1
 
 interface ResetState {
-  index: number
-  confirming: boolean
   button: number
-  message: string
 }
 
 export function createResetPanel(): Panel<ResetState> {
   return {
     id: 'reset',
     label: 'Reset data',
-    big: true,
     createState,
     enter,
     render,
@@ -47,48 +32,18 @@ export function createResetPanel(): Panel<ResetState> {
 }
 
 function createState(): ResetState {
-  return { index: 0, confirming: false, button: NO, message: '' }
+  return { button: NO }
 }
 
 function enter(ps: ResetState): void {
-  ps.confirming = false
-  ps.message = ''
+  ps.button = NO
 }
 
-function render(ps: ResetState, ctx: AppContext, view: PanelView): PanelResult {
-  const message: { lines: string[] } = { lines: [ps.message || ' '] }
-  if (ps.confirming) {
-    return renderConfirm(ps, view, message)
-  }
-
-  const table = buildTable(
-    [TABLE_WIDTH],
-    ['Data to reset'],
-    SCOPES.map((scope) => [scope.label]),
-  )
-  const hot = view.hover && view.hover.kind === 'scope' ? view.hover.item : view.kbd ? ps.index : -1
-  const to = (table[0]?.length ?? 0) - 1
-  const marks: Mark[] = []
-  const hits: Hit<HitAction>[] = SCOPES.map((scope, index) => ({
-    row: 3 + index,
-    from: 1,
-    to,
-    action: { kind: 'scope', item: index },
-  }))
-  if (hot >= 0) {
-    marks.push({ row: 3 + hot, from: 1, to, cls: 'hl' })
-  }
-
-  const result: PanelResult = composeView<HitAction>([
-    { lines: table, marks, hits },
-    { lines: [''] },
-    message,
-  ])
-  result.hint = buildHintText([['UP/DOWN - Select', 'LMB/ENTER - Reset', 'ESC - Back']])
-  return result
+function render(ps: ResetState, _ctx: AppContext, view: PanelView): PanelResult {
+  return renderConfirm(ps, view)
 }
 
-function renderConfirm(ps: ResetState, view: PanelView, message: { lines: string[] }): PanelResult {
+function renderConfirm(ps: ResetState, view: PanelView): PanelResult {
   const labels = ['[ Yes ]', '[ No ]']
   const line = labels.join('   ')
   const marks: Mark[] = []
@@ -108,70 +63,42 @@ function renderConfirm(ps: ResetState, view: PanelView, message: { lines: string
     from += label.length + 3
   })
 
-  const scope = SCOPES[ps.index]
   const result: PanelResult = composeView<HitAction>([
-    { lines: [`Reset "${scope?.label ?? ''}"?`] },
+    { lines: ['Reset all data?'] },
     { lines: [''] },
     { lines: [line], marks, hits },
     { lines: [''] },
-    message,
+    { lines: ['Settings and saved progress will be deleted.'] },
   ])
   result.hint = buildHintText([['Y - Yes', 'N - No', 'ESC - Cancel']])
   return result
 }
 
 function onKeyDown(ps: ResetState, ctx: AppContext, event: KeyboardEvent, api: PanelApi): void {
-  if (ps.confirming) {
-    handleConfirmKey(ps, ctx, event)
-    return
-  }
+  handleConfirmKey(ps, ctx, event, api)
+}
 
-  ps.message = ''
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    api.back()
-  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    event.preventDefault()
-    ps.index = stepIndex(ps.index, SCOPES.length, event.key === 'ArrowDown' ? 1 : -1, api.kbd)
-  } else if (event.key === 'Enter' && api.kbd) {
-    event.preventDefault()
-    ask(ps)
+function activate(ps: ResetState, ctx: AppContext, action: HitAction, api?: PanelApi): void {
+  if (action.kind === 'confirm') {
+    finish(ps, ctx, action.item === YES, api)
   }
 }
 
-function ask(ps: ResetState): void {
-  ps.confirming = true
+function finish(ps: ResetState, ctx: AppContext, yes: boolean, api?: PanelApi): void {
   ps.button = NO
-}
-
-function activate(ps: ResetState, ctx: AppContext, action: HitAction): void {
-  if (ps.confirming) {
-    if (action.kind === 'confirm') {
-      finish(ps, ctx, action.item === YES)
-    }
-    return
-  }
-
-  if (action.kind === 'scope') {
-    ps.index = action.item
-    ask(ps)
-  }
-}
-
-function finish(ps: ResetState, ctx: AppContext, yes: boolean): void {
-  ps.confirming = false
   if (yes) {
-    const scope = SCOPES[ps.index]
-    if (!scope) return
-    ctx.resetData(scope.id)
-    ps.message = `Done: ${scope.label} reset`
-  } else {
-    ps.message = ''
+    ctx.resetData('all')
   }
+  api?.back()
 }
 
 // Y/N по event.code работают и в русской раскладке.
-function handleConfirmKey(ps: ResetState, ctx: AppContext, event: KeyboardEvent): void {
+function handleConfirmKey(
+  ps: ResetState,
+  ctx: AppContext,
+  event: KeyboardEvent,
+  api: PanelApi,
+): void {
   if (event.ctrlKey || event.metaKey || event.altKey) {
     return
   }
@@ -179,15 +106,15 @@ function handleConfirmKey(ps: ResetState, ctx: AppContext, event: KeyboardEvent)
   const key = event.key.toLowerCase()
   if (event.code === 'KeyY' || key === 'y' || key === 'н') {
     event.preventDefault()
-    finish(ps, ctx, true)
+    finish(ps, ctx, true, api)
   } else if (event.code === 'KeyN' || key === 'n' || key === 'т' || event.key === 'Escape') {
     event.preventDefault()
-    finish(ps, ctx, false)
+    finish(ps, ctx, false, api)
   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Tab') {
     event.preventDefault()
     ps.button = 1 - ps.button
   } else if (event.key === 'Enter') {
     event.preventDefault()
-    finish(ps, ctx, ps.button === YES)
+    finish(ps, ctx, ps.button === YES, api)
   }
 }

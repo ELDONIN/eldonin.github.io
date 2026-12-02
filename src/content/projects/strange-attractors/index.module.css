@@ -5,6 +5,11 @@
   background: var(--surface-deep);
 }
 
+/* Жесты камеры должны получать canvas, а не масштабировать/скроллить страницу. */
+.root canvas {
+  touch-action: none;
+}
+
 .label {
   position: absolute;
   left: 24px;
@@ -25,4 +30,18 @@
   font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--muted);
+}
+
+.hintTouch {
+  display: none;
+}
+
+@media (max-width: 48rem) {
+  .hintPointer {
+    display: none;
+  }
+
+  .hintTouch {
+    display: inline;
+  }
 }

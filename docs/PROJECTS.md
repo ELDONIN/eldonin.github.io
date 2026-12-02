@@ -114,7 +114,7 @@ src/content/projects/<slug>/
 - [Parasocial Silly Cat](projects/parasocial-silly-cat.md) — AudioContext после жеста, ленивые ассеты.
 - [Perfect Road](projects/perfect-road.md) — радиус-функция колеса → дорога, проверка клиренса, SVG-сцена.
 - [Game of Life on Toroid](projects/game-of-life-on-toroid-gpu.md) — WebGL-симуляция, арбалетная камера, кисть рисования.
-- [Strange Attractors](projects/strange-attractors.md) — облако точек, режим камеры, переключение аттракторов.
+- [Strange Attractors](projects/strange-attractors.md) — облако точек, всегда доступная камера, переключение аттракторов.
 
 Общие правила выше важнее деталей конкретного проекта.
 
@@ -127,7 +127,7 @@ src/content/projects/<slug>/
 | ASCII Collection       | тап по вкладкам и пунктам меню, свайп по списку артов, открытие/закрытие арта, листание арта тапом | управление Snake/Game of Life/Render3D, ввод текста, колесо, двойной клик |
 | Imposing Clocks        | тап по левой/правой половине **внутри проекта** меняет часы, карта Leaflet                         | горячие клавиши `←`/`→`, `M`, `Escape`                                    |
 | Game of Life on Toroid | перетаскивание вращает и панорамирует, pinch двумя пальцами меняет масштаб                         | рисование правой кнопкой, клавиши `H`/`R`/`G`/`S`/`D`                     |
-| Strange Attractors     | тап по левой/правой половине меняет аттрактор                                                      | режим камеры `C` и вращение, зум колесом                                  |
+| Strange Attractors     | тап по половине меняет аттрактор, drag вращает, pinch масштабирует, 2 пальца — панорама            | —                                                                         |
 | Perfect Road           | ползунки, поля, перетаскивание точек формы                                                         | —                                                                         |
 | SMIL test              | вкладки, вопросы, диалоги шкал, регистрационный лист                                               | —                                                                         |
 | Parasocial Silly Cat   | обе кнопки-зоны, звук после жеста                                                                  | —                                                                         |

@@ -86,6 +86,7 @@ const nextConfig: NextConfig = {
 - Статьи и Links прокручиваются окном. `Prose` — `max-width: 64rem`, `h2–h6` с `scroll-margin-top`; длинные URL и слова переносятся (`overflow-wrap: break-word`), чтобы страница не уезжала по горизонтали.
 - `@media print`: скрываются шапка, колонка и `← Back`; высота Playground снимается.
 - 404 — центрированный под шапкой блок без карточки: крупный моно-`404`, подпись и ссылка на Playground; футер внизу, клиентского JS нет.
+- Корень (`/`) — мета-редирект на `/playground/`; запасная ссылка визуально скрыта, чтобы не мелькать до перехода, и остаётся доступной скринридеру и клавиатуре.
 - Тема: `src/shared/lib/theme.ts` — ключ `theme` в `localStorage`, `THEME_INIT_SCRIPT` в `<head>`, единый store (`getTheme`/`subscribeTheme`/`toggleTheme`) с одним `MutationObserver`, хук `useTheme` (`useSyncExternalStore`), `theme-color` из `--bg`.
 - Иконка переключателя выбирается CSS по `:root[data-theme]`; React хранит только `aria-pressed`. На `<48rem` название бренда скрыто, навигация прокручивается внутри себя.
 - Токены и их назначение — в [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -129,7 +130,7 @@ remarkParse
 ## 9. Проекты и виджеты
 
 - Контракт и чеклист — в [PROJECTS.md](PROJECTS.md); частные заметки — в `docs/projects/`.
-- Canvas — `shared/ui/CanvasHost` + `createSketch`; DOM/SVG — хуки `shared/lib/host` (`useElementSize`, `useActive`, `useAnimationFrame`, `useNow`, `useVisible`, `useGlobalKeys`).
+- Canvas — `shared/ui/CanvasHost` + `createSketch`; DOM/SVG — хуки `shared/lib/host` (`useElementSize`, `useActive`, `useAnimationFrame`, `useNow`, `useVisible`, `useGlobalKeys`). Жестовая математика pinch — `shared/lib/host/pinch`.
 - Прямые `requestAnimationFrame`/`ResizeObserver`/`IntersectionObserver` запрещены линтером в `src/content/projects/**` и `src/content/widgets/**`.
 - Встраивание в статью — `<Project slug height />` внутри `InView` (`rootMargin: 200px`); после первого появления блок не размонтируется.
 - Проект не обращается к серверу; внешние данные — клиентский `fetch` или файлы в `public/`.

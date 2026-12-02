@@ -23,12 +23,19 @@ export interface Attractor {
   dt: number
   escapeRadius: number
   camera: { matrix: number[][] }
-  view: { offsetX: number; offsetY: number; scale: number }
+  /**
+   * Визуальный центр: середина 0,5–99,5% габаритов осевшего облака (редкие
+   * выбросы не перекашивают кадр), поправленная так, чтобы середина проекции
+   * этих габаритов попадала в центр холста для камеры по умолчанию.
+   * Статический, чтобы камера не дрожала при запуске.
+   */
+  center: Vec3
+  /** Безразмерный зум. */
+  view: { scale: number }
   createParticle(): Particle
   derivative(x: number, y: number, z: number, point?: Particle): Derivative
   beforeStep?(point: Particle): void
   afterStep?(point: Particle): void
-  referencePoints: Vec3[]
 }
 
 function randomRange(min: number, max: number): number {
@@ -74,7 +81,8 @@ export const attractors: Attractor[] = [
         [-0.12775, -0.292653, 0.947647],
       ],
     },
-    view: { offsetX: -61, offsetY: -45, scale: 0.854 },
+    center: { x: 2.269, y: 0.884, z: 24.861 },
+    view: { scale: 0.854 },
     createParticle() {
       return createSphericalParticle({
         minRadius: 24,
@@ -89,16 +97,6 @@ export const attractors: Attractor[] = [
       const beta = 8 / 3
       return { dx: sigma * (y - x), dy: x * (rho - z) - y, dz: x * y - beta * z }
     },
-    referencePoints: [
-      { x: -18, y: -22, z: 10 },
-      { x: -18, y: 22, z: 10 },
-      { x: 18, y: -22, z: 10 },
-      { x: 18, y: 22, z: 10 },
-      { x: 0, y: 0, z: 40 },
-      { x: 0, y: 0, z: -2 },
-      { x: -10, y: 0, z: 20 },
-      { x: 10, y: 0, z: 20 },
-    ],
   },
   {
     name: 'Rossler Attractor',
@@ -111,7 +109,8 @@ export const attractors: Attractor[] = [
         [0.890494, 0.169701, -0.422164],
       ],
     },
-    view: { offsetX: -100, offsetY: 38, scale: 1.172 },
+    center: { x: 0.442, y: -0.831, z: 8.465 },
+    view: { scale: 1.172 },
     createParticle() {
       const angle = randomRange(0, Math.PI * 2)
       const radius = randomRange(2, 18)
@@ -128,15 +127,6 @@ export const attractors: Attractor[] = [
       const c = 5.7
       return { dx: -y - z, dy: x + a * y, dz: b + z * (x - c) }
     },
-    referencePoints: [
-      { x: -14, y: -18, z: 0 },
-      { x: -14, y: 18, z: 0 },
-      { x: 14, y: -18, z: 0 },
-      { x: 14, y: 18, z: 0 },
-      { x: 0, y: 0, z: 28 },
-      { x: 8, y: 0, z: 12 },
-      { x: -8, y: 0, z: 12 },
-    ],
   },
   {
     name: 'Modified Lu-Chen attractor',
@@ -149,7 +139,8 @@ export const attractors: Attractor[] = [
         [0.756491, -0.634264, 0.159473],
       ],
     },
-    view: { offsetX: -24, offsetY: 79, scale: 0.656 },
+    center: { x: -0.121, y: -0.197, z: 20.106 },
+    view: { scale: 0.656 },
     createParticle() {
       const particle = createSphericalParticle({
         minRadius: 18,
@@ -185,16 +176,6 @@ export const attractors: Attractor[] = [
       point.zHistoryIndex = ((point.zHistoryIndex ?? 0) + 1) % point.zHistory.length
       point.delayedZ = point.zHistory[point.zHistoryIndex ?? 0]
     },
-    referencePoints: [
-      { x: -28, y: -32, z: 0 },
-      { x: -28, y: 32, z: 0 },
-      { x: 28, y: -32, z: 0 },
-      { x: 28, y: 32, z: 0 },
-      { x: 0, y: 0, z: 55 },
-      { x: 0, y: 0, z: -8 },
-      { x: -16, y: 0, z: 24 },
-      { x: 16, y: 0, z: 24 },
-    ],
   },
   {
     name: "Thomas' Cyclically Symmetric Attractor",
@@ -207,7 +188,8 @@ export const attractors: Attractor[] = [
         [-0.489327, 0.508899, -0.708224],
       ],
     },
-    view: { offsetX: 175, offsetY: 216, scale: 3.749 },
+    center: { x: 0.001, y: 0.016, z: -0.019 },
+    view: { scale: 3.749 },
     createParticle() {
       return createSphericalParticle({
         minRadius: 0.12,
@@ -220,17 +202,6 @@ export const attractors: Attractor[] = [
       const b = 0.208186
       return { dx: Math.sin(y) - b * x, dy: Math.sin(z) - b * y, dz: Math.sin(x) - b * z }
     },
-    referencePoints: [
-      { x: -1.5, y: -1.5, z: -1.5 },
-      { x: -1.5, y: 4.1, z: 4.1 },
-      { x: 4.1, y: -1.5, z: 4.1 },
-      { x: 4.1, y: 4.1, z: -1.5 },
-      { x: 4.1, y: 4.1, z: 4.1 },
-      { x: 1.4, y: 1.4, z: 1.4 },
-      { x: 3.6, y: 0.4, z: 0.4 },
-      { x: 0.4, y: 3.6, z: 0.4 },
-      { x: 0.4, y: 0.4, z: 3.6 },
-    ],
   },
   {
     name: 'Aizawa Attractor',
@@ -243,7 +214,8 @@ export const attractors: Attractor[] = [
         [0.353553, 0.758062, 0.547998],
       ],
     },
-    view: { offsetX: 0, offsetY: 0, scale: 10 },
+    center: { x: 0.028, y: -0.003, z: 0.753 },
+    view: { scale: 10 },
     createParticle() {
       const angle = randomRange(0, Math.PI * 2)
       const radius = randomRange(0.35, 1.25)
@@ -276,16 +248,5 @@ export const attractors: Attractor[] = [
         point.y += Math.sin(kickAngle) * kickStrength
       }
     },
-    referencePoints: [
-      { x: -1.8, y: -1.8, z: -0.5 },
-      { x: -1.8, y: 1.8, z: -0.5 },
-      { x: 1.8, y: -1.8, z: -0.5 },
-      { x: 1.8, y: 1.8, z: -0.5 },
-      { x: -1.8, y: -1.8, z: 2.1 },
-      { x: -1.8, y: 1.8, z: 2.1 },
-      { x: 1.8, y: -1.8, z: 2.1 },
-      { x: 1.8, y: 1.8, z: 2.1 },
-      { x: 0, y: 0, z: 1.9 },
-    ],
   },
 ]

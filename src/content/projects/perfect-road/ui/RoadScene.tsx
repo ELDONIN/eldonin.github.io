@@ -4,6 +4,7 @@ import { useId, useMemo, useRef } from 'react'
 import { cx } from '@/shared/lib/cx'
 import { useElementSize } from '@/shared/lib/host/useElementSize'
 import { stateAt, type RoadProfile } from '../lib/road'
+import { sceneFrame } from '../lib/scene'
 import { groundPath, pathFromPoints } from './svg'
 import styles from '../index.module.css'
 
@@ -15,8 +16,6 @@ interface RoadSceneProps {
 
 /** Копии периода дороги слева и справа: прокрутка остаётся бесшовной. */
 const ROAD_COPIES = [-1, 0, 1] as const
-/** Копии периода гарантированно покрывают |x| ≤ periodX. */
-const ROAD_SPAN = 0.98
 
 export function RoadScene({ profile, phase }: RoadSceneProps) {
   const titleId = useId()
@@ -24,25 +23,18 @@ export function RoadScene({ profile, phase }: RoadSceneProps) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const size = useElementSize(wrapRef)
 
-  const { points, periodX, rim, rimHeight, rimReach, axleHeight, metrics } = profile
+  const { points, periodX, rim, rimHeight, axleHeight, metrics } = profile
   const state = stateAt(profile, phase)
 
-  const pad = Math.max(rimHeight * 0.18, 0.08)
-  const top = axleHeight + rimHeight + pad
-  const viewHeight = top + pad
-  // Ширина сцены следует за пропорциями контейнера: чем шире окно, тем больше дороги.
-  const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 2
-  const contentHalf = Math.max(rimReach * 1.7, top * 0.85)
-  const halfWidth = Math.max(contentHalf, Math.min((viewHeight * aspect) / 2, periodX * ROAD_SPAN))
-  const viewBox = [
-    (-halfWidth).toFixed(3),
-    (-top).toFixed(3),
-    (halfWidth * 2).toFixed(3),
-    viewHeight.toFixed(3),
-  ].join(' ')
+  // Рамка под пропорции контейнера: в узком высоком окне земля доходит до низа.
+  const frame = useMemo(
+    () => sceneFrame(profile, size.width, size.height),
+    [profile, size.width, size.height],
+  )
+  const { halfWidth, viewBox, bottom } = frame
 
   const roadPath = useMemo(() => pathFromPoints(points, false), [points])
-  const ground = useMemo(() => groundPath(points, -pad), [points, pad])
+  const ground = useMemo(() => groundPath(points, -bottom), [points, bottom])
   const rimPath = useMemo(() => pathFromPoints(rim, true), [rim])
   const rimClass = cx(styles.rim, !metrics.rideable && styles.rimBad)
 

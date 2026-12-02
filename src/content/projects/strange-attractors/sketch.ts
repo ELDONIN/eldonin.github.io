@@ -3,9 +3,10 @@ import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/Canv
 import { claimGlobalKeys } from '@/shared/lib/host/keys'
 import { isNextNavigationKey, isPrevNavigationKey, wrapIndex } from '@/shared/lib/host/navigation'
 import { attachTapSides } from '@/shared/lib/host/tap'
+import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
 import { createCameraController } from './camera'
 import { attractors, type Attractor, type Particle } from './definitions'
-import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
+import { translateParticle } from './lib/particles'
 
 const PARTICLE_COUNT = 1400
 const SUBSTEPS = 4
@@ -21,15 +22,9 @@ interface Vec3 {
   z: number
 }
 
-interface Layout {
-  center: Vec3
-  offsetX: number
-  offsetY: number
-}
-
 export function createSketch(
   canvas: HTMLCanvasElement,
-  _host: HostControls,
+  host: HostControls,
   onNameChange: (name: string) => void,
 ): Sketch {
   const context = canvas.getContext('2d')
@@ -45,23 +40,27 @@ export function createSketch(
   let centerX = 0
   let centerY = 0
   let scale = 0
-  let attractorOffsetX = 0
-  let attractorOffsetY = 0
   let currentAttractorIndex = 0
   let simulationAccumulatorMs = 0
 
-  const layoutCache = new Map<Attractor, Layout>()
   const particles: Particle[] = []
-  const camera = createCameraController(canvas, () => getCurrentAttractor())
+  const camera = createCameraController(
+    canvas,
+    () => getCurrentAttractor(),
+    () => ({ x: centerX, y: centerY }),
+  )
 
   function getCurrentAttractor(): Attractor {
     return attractors[currentAttractorIndex]!
   }
 
   function seedParticles(): void {
+    const attractor = getCurrentAttractor()
     particles.length = 0
     for (let i = 0; i < PARTICLE_COUNT; i += 1) {
-      particles.push(getCurrentAttractor().createParticle())
+      const particle = attractor.createParticle()
+      translateParticle(particle, attractor.center)
+      particles.push(particle)
     }
   }
 
@@ -107,7 +106,8 @@ export function createSketch(
   }
 
   function resetParticle(particle: Particle): void {
-    const fresh = getCurrentAttractor().createParticle()
+    const attractor = getCurrentAttractor()
+    const fresh = attractor.createParticle()
     particle.x = fresh.x
     particle.y = fresh.y
     particle.z = fresh.z
@@ -116,6 +116,7 @@ export function createSketch(
     particle.delayedZ = fresh.delayedZ
     particle.zHistory = fresh.zHistory ? fresh.zHistory.slice() : undefined
     particle.zHistoryIndex = fresh.zHistoryIndex ?? 0
+    translateParticle(particle, attractor.center)
   }
 
   function updateSimulation(): void {
@@ -140,44 +141,6 @@ export function createSketch(
     }
   }
 
-  function getAttractorLayout(attractor: Attractor): Layout {
-    const cached = layoutCache.get(attractor)
-    if (cached) return cached
-
-    const refs = attractor.referencePoints
-    const min = { x: Infinity, y: Infinity, z: Infinity }
-    const max = { x: -Infinity, y: -Infinity, z: -Infinity }
-    for (const p of refs) {
-      min.x = Math.min(min.x, p.x)
-      max.x = Math.max(max.x, p.x)
-      min.y = Math.min(min.y, p.y)
-      max.y = Math.max(max.y, p.y)
-      min.z = Math.min(min.z, p.z)
-      max.z = Math.max(max.z, p.z)
-    }
-    const center = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 }
-
-    let minX = Infinity
-    let maxX = -Infinity
-    let minY = Infinity
-    let maxY = -Infinity
-    for (const p of refs) {
-      const projected = project(p, attractor.camera.matrix, center)
-      minX = Math.min(minX, projected.x)
-      maxX = Math.max(maxX, projected.x)
-      minY = Math.min(minY, projected.y)
-      maxY = Math.max(maxY, projected.y)
-    }
-
-    const layout: Layout = {
-      center,
-      offsetX: centerX - (minX + maxX) / 2,
-      offsetY: centerY - (minY + maxY) / 2,
-    }
-    layoutCache.set(attractor, layout)
-    return layout
-  }
-
   function clearCanvas(): void {
     ctx.globalAlpha = 1
     if (backgroundColor) ctx.fillStyle = backgroundColor
@@ -190,18 +153,15 @@ export function createSketch(
     offsetX: number,
     offsetY: number,
   ): void {
-    const layout = getAttractorLayout(getCurrentAttractor())
-    attractorOffsetX = layout.offsetX * viewScale
-    attractorOffsetY = layout.offsetY * viewScale
-
     ctx.globalAlpha = TRAIL_FADE
     if (backgroundColor) ctx.fillStyle = backgroundColor
     ctx.fillRect(0, 0, width, height)
     ctx.globalAlpha = 1
 
     const projected: { x: number; y: number; depth: number; alpha: number; size: number }[] = []
+    const center = getCurrentAttractor().center
     for (const particle of particles) {
-      const point = project(particle, cameraMatrix, layout.center)
+      const point = project(particle, cameraMatrix, center)
       projected.push({
         x: centerX + (point.x - centerX) * viewScale,
         y: centerY + (point.y - centerY) * viewScale,
@@ -215,8 +175,8 @@ export function createSketch(
     if (particleColor) ctx.fillStyle = particleColor
     for (const point of projected) {
       const radius = point.size * point.depth
-      const x = point.x + attractorOffsetX + offsetX
-      const y = point.y + attractorOffsetY + offsetY
+      const x = point.x + offsetX
+      const y = point.y + offsetY
 
       ctx.globalAlpha = 0.05 * point.alpha * point.depth
       ctx.beginPath()
@@ -234,20 +194,18 @@ export function createSketch(
   function switchAttractor(direction: number): void {
     currentAttractorIndex = wrapIndex(currentAttractorIndex, direction, attractors.length)
     simulationAccumulatorMs = 0
-    camera.resetCameraModeOffsets()
+    camera.resetView()
     seedParticles()
     onNameChange(getCurrentAttractor().name)
     clearCanvas()
+    host.requestFrame()
   }
 
   function handleKeydown(event: KeyboardEvent): void {
-    const key = event.key.toLowerCase()
     if (isPrevNavigationKey(event.key)) {
       switchAttractor(-1)
     } else if (isNextNavigationKey(event.key)) {
       switchAttractor(1)
-    } else if (key === 'c' || key === 'с') {
-      camera.setCameraModeEnabled(!camera.state.enabled)
     }
   }
 
@@ -256,24 +214,31 @@ export function createSketch(
   }
   const onPointerDown = (event: PointerEvent): void => {
     camera.startCameraDrag(event)
+    host.requestFrame()
   }
   const onPointerMove = (event: PointerEvent): void => {
     camera.updateCameraDrag(event)
+    host.requestFrame()
   }
-  const onPointerUp = (): void => {
-    camera.stopCameraDrag()
+  const onPointerUp = (event: PointerEvent): void => {
+    camera.stopCameraDrag(event)
+    host.requestFrame()
   }
-  const onPointerCancel = (): void => {
-    camera.stopCameraDrag()
+  const onPointerCancel = (event: PointerEvent): void => {
+    camera.stopCameraDrag(event)
+    host.requestFrame()
   }
   const onWheel = (event: WheelEvent): void => {
     camera.handleCameraWheel(event)
+    host.requestFrame()
   }
   const onDoubleClick = (event: MouseEvent): void => {
     camera.handleCameraDoubleClick(event)
+    host.requestFrame()
   }
   const onPointerLeave = (event: PointerEvent): void => {
     camera.handlePointerLeave(event)
+    host.requestFrame()
   }
 
   canvas.addEventListener('contextmenu', onContextMenu)
@@ -295,6 +260,7 @@ export function createSketch(
   const releaseKeys = claimGlobalKeys(canvas, handleKeydown)
 
   seedParticles()
+  camera.resetView()
   onNameChange(getCurrentAttractor().name)
 
   const stopThemeObserver = onThemeChange(() => {
@@ -315,10 +281,9 @@ export function createSketch(
       width = size.width
       height = size.height
       centerX = width / 2
-      centerY = height / 2 - height * 0.04
+      centerY = height / 2
       scale = Math.min(width, height) / BASE_SCALE
       ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0)
-      layoutCache.clear()
       clearCanvas()
     },
     frame(_time: number, delta: number) {

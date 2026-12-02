@@ -50,6 +50,8 @@ describe.skipIf(buildMtime === 0 || stale)('статическая сборка'
     const html = readFileSync(INDEX, 'utf8')
     expect(html).toMatch(/http-equiv="refresh"/i)
     expect(html).toContain('url=/playground/')
+    // Запасная ссылка остаётся в разметке, но визуально скрыта до перехода.
+    expect(html).toContain('Go to Playground')
     expect(html).not.toContain('__next_error__')
     expect(html).not.toContain('NEXT_REDIRECT')
   })

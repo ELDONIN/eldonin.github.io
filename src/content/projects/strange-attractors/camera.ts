@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- матрицы гарантированно 3×3 */
+import { pinchDistance, pinchMidpoint, pinchZoom } from '@/shared/lib/host/pinch'
 import type { Attractor } from './definitions'
 
 type Matrix3 = number[][]
 
 interface CameraState {
-  enabled: boolean
   matrixOverride: Matrix3 | null
   pointerId: number | null
   dragMode: 'rotate' | 'pan' | null
@@ -18,6 +18,15 @@ interface CameraState {
   startOffsetX: number
   startOffsetY: number
   viewScale: number
+}
+
+interface PinchState {
+  distance: number
+  zoom: number
+  offsetX: number
+  offsetY: number
+  midX: number
+  midY: number
 }
 
 const MIN_ZOOM = 0.35
@@ -116,14 +125,16 @@ function buildArcballRotation(
 }
 
 function projectPointerToArcball(
-  canvas: HTMLCanvasElement,
+  rect: DOMRect,
   clientX: number,
   clientY: number,
+  origin: { x: number; y: number },
+  panX: number,
+  panY: number,
 ): { x: number; y: number; z: number } {
-  const rect = canvas.getBoundingClientRect()
-  const radius = Math.min(rect.width, rect.height) * 0.5
-  const localX = (clientX - rect.left - rect.width * 0.5) / radius
-  const localY = (rect.height * 0.5 - (clientY - rect.top)) / radius
+  const radius = Math.max(1, Math.min(rect.width, rect.height) * 0.5)
+  const localX = (clientX - rect.left - (origin.x + panX)) / radius
+  const localY = (origin.y + panY - (clientY - rect.top)) / radius
   const lengthSquared = localX * localX + localY * localY
 
   if (lengthSquared <= 1) {
@@ -138,23 +149,14 @@ function getCameraMatrix(camera: Attractor['camera']): Matrix3 {
   return camera.matrix.map((row) => row.slice())
 }
 
-function getViewPreset(view: Attractor['view']): {
-  offsetX: number
-  offsetY: number
-  scale: number
-} {
-  return { offsetX: view.offsetX, offsetY: view.offsetY, scale: view.scale }
-}
-
 export interface CameraController {
   state: CameraState
   getActiveCamera(): { matrix: Matrix3 }
   getActiveView(): { offsetX: number; offsetY: number; scale: number }
-  setCameraModeEnabled(enabled: boolean): void
-  resetCameraModeOffsets(): void
+  resetView(): void
   startCameraDrag(event: PointerEvent): void
   updateCameraDrag(event: PointerEvent): void
-  stopCameraDrag(): void
+  stopCameraDrag(event?: PointerEvent): void
   handleCameraWheel(event: WheelEvent): void
   handleCameraDoubleClick(event: MouseEvent): void
   handleCanvasContextMenu(event: Event): void
@@ -165,9 +167,9 @@ export interface CameraController {
 export function createCameraController(
   canvas: HTMLCanvasElement,
   getCurrentAttractor: () => Attractor,
+  getViewOrigin: () => { x: number; y: number },
 ): CameraController {
   const state: CameraState = {
-    enabled: false,
     matrixOverride: null,
     pointerId: null,
     dragMode: null,
@@ -182,10 +184,11 @@ export function createCameraController(
     startOffsetY: 0,
     viewScale: 1,
   }
+  const pointers = new Map<number, { x: number; y: number }>()
+  let pinch: PinchState | null = null
 
   function syncCursor(): void {
-    if (!state.enabled) canvas.style.cursor = 'default'
-    else canvas.style.cursor = state.dragging ? 'grabbing' : 'grab'
+    canvas.style.cursor = state.dragging ? 'grabbing' : 'grab'
   }
 
   function getActiveCamera(): { matrix: Matrix3 } {
@@ -198,14 +201,15 @@ export function createCameraController(
     return { offsetX: state.offsetX, offsetY: state.offsetY, scale: state.viewScale }
   }
 
-  function stopCameraDrag(): void {
-    if (state.pointerId !== null) {
-      try {
-        canvas.releasePointerCapture(state.pointerId)
-      } catch {
-        // Захват уже снят — игнорируем.
-      }
+  function releaseCapture(pointerId: number): void {
+    try {
+      canvas.releasePointerCapture(pointerId)
+    } catch {
+      // Захват уже снят — игнорируем.
     }
+  }
+
+  function clearDragState(): void {
     state.pointerId = null
     state.dragMode = null
     state.dragging = false
@@ -216,51 +220,137 @@ export function createCameraController(
     syncCursor()
   }
 
-  function resetCameraModeOffsets(): void {
+  function endDrag(): void {
+    if (state.pointerId !== null) releaseCapture(state.pointerId)
+    clearDragState()
+  }
+
+  function resetView(): void {
     const { camera, view } = getCurrentAttractor()
     state.matrixOverride = getCameraMatrix(camera)
-    const preset = getViewPreset(view)
-    state.offsetX = preset.offsetX
-    state.offsetY = preset.offsetY
-    state.viewScale = clamp(preset.scale, MIN_ZOOM, MAX_ZOOM)
+    state.offsetX = 0
+    state.offsetY = 0
+    state.viewScale = clamp(view.scale, MIN_ZOOM, MAX_ZOOM)
     syncCursor()
   }
 
-  function setCameraModeEnabled(enabled: boolean): void {
-    state.enabled = enabled
-    if (!enabled) stopCameraDrag()
-    syncCursor()
-  }
-
-  function startCameraDrag(event: PointerEvent): void {
-    if (!state.enabled || state.dragging) return
-    event.preventDefault()
-    const activeCamera = getActiveCamera()
-    const isPanDrag = event.button === 1 || event.button === 2
-
+  function beginRotation(event: PointerEvent): void {
     state.pointerId = event.pointerId
-    state.dragMode = isPanDrag ? 'pan' : 'rotate'
+    state.dragMode = 'rotate'
     state.dragging = true
     state.startClientX = event.clientX
     state.startClientY = event.clientY
     state.startOffsetX = state.offsetX
     state.startOffsetY = state.offsetY
-    state.startVector = isPanDrag
-      ? null
-      : projectPointerToArcball(canvas, event.clientX, event.clientY)
-    state.startMatrix = isPanDrag ? null : activeCamera.matrix.map((row) => row.slice())
+    state.startVector = projectPointerToArcball(
+      canvas.getBoundingClientRect(),
+      event.clientX,
+      event.clientY,
+      getViewOrigin(),
+      state.offsetX,
+      state.offsetY,
+    )
+    state.startMatrix = getActiveCamera().matrix.map((row) => row.slice())
     canvas.setPointerCapture(event.pointerId)
     syncCursor()
   }
 
+  function beginPan(event: PointerEvent): void {
+    state.pointerId = event.pointerId
+    state.dragMode = 'pan'
+    state.dragging = true
+    state.startClientX = event.clientX
+    state.startClientY = event.clientY
+    state.startOffsetX = state.offsetX
+    state.startOffsetY = state.offsetY
+    state.startVector = null
+    state.startMatrix = null
+    canvas.setPointerCapture(event.pointerId)
+    syncCursor()
+  }
+
+  function beginPinch(): void {
+    pinch = null
+    if (pointers.size !== 2) return
+    const [a, b] = [...pointers.values()]
+    if (!a || !b) return
+    const mid = pinchMidpoint(a, b)
+    pinch = {
+      distance: pinchDistance(a, b),
+      zoom: state.viewScale,
+      offsetX: state.offsetX,
+      offsetY: state.offsetY,
+      midX: mid.x,
+      midY: mid.y,
+    }
+  }
+
+  function startCameraDrag(event: PointerEvent): void {
+    event.preventDefault()
+
+    if (event.pointerType === 'touch') {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      canvas.setPointerCapture(event.pointerId)
+      if (pointers.size === 1) {
+        beginRotation(event)
+      } else if (pointers.size === 2) {
+        // Второй палец отменяет вращение и включает pinch; захваты не снимаем.
+        clearDragState()
+        beginPinch()
+      }
+      syncCursor()
+      return
+    }
+
+    if (state.dragging) return
+    const isPanDrag = event.button === 1 || event.button === 2
+    if (isPanDrag) beginPan(event)
+    else beginRotation(event)
+  }
+
   function updateCameraDrag(event: PointerEvent): void {
-    if (!state.enabled || !state.dragging || event.pointerId !== state.pointerId) return
+    if (pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+
+      if (pinch) {
+        if (pointers.size < 2) {
+          pinch = null
+        } else {
+          const [a, b] = [...pointers.values()]
+          if (a && b) {
+            state.viewScale = pinchZoom(
+              pinch.zoom,
+              pinch.distance,
+              pinchDistance(a, b),
+              MIN_ZOOM,
+              MAX_ZOOM,
+            )
+            const mid = pinchMidpoint(a, b)
+            state.offsetX = pinch.offsetX + (mid.x - pinch.midX)
+            state.offsetY = pinch.offsetY + (mid.y - pinch.midY)
+          }
+          syncCursor()
+          return
+        }
+      }
+
+      if (!state.dragging || event.pointerId !== state.pointerId) return
+    } else if (!state.dragging || event.pointerId !== state.pointerId) {
+      return
+    }
 
     if (state.dragMode === 'pan') {
       state.offsetX = state.startOffsetX + (event.clientX - state.startClientX) * PAN_SENSITIVITY
       state.offsetY = state.startOffsetY + (event.clientY - state.startClientY) * PAN_SENSITIVITY
     } else if (state.startVector && state.startMatrix) {
-      const currentVector = projectPointerToArcball(canvas, event.clientX, event.clientY)
+      const currentVector = projectPointerToArcball(
+        canvas.getBoundingClientRect(),
+        event.clientX,
+        event.clientY,
+        getViewOrigin(),
+        state.startOffsetX,
+        state.startOffsetY,
+      )
       const deltaRotation = buildArcballRotation(state.startVector, currentVector)
       state.matrixOverride = orthonormalizeMatrix3(
         multiplyMatrix3(deltaRotation, state.startMatrix),
@@ -270,8 +360,20 @@ export function createCameraController(
     syncCursor()
   }
 
+  function stopCameraDrag(event?: PointerEvent): void {
+    if (event && pointers.has(event.pointerId)) {
+      pointers.delete(event.pointerId)
+      releaseCapture(event.pointerId)
+      if (pointers.size < 2) pinch = null
+      else if (pinch) beginPinch()
+      if (state.pointerId === event.pointerId) clearDragState()
+      syncCursor()
+      return
+    }
+    endDrag()
+  }
+
   function handleCameraWheel(event: WheelEvent): void {
-    if (!state.enabled) return
     event.preventDefault()
     const zoomFactor = Math.exp(-event.deltaY * ZOOM_SENSITIVITY)
     state.viewScale = clamp(state.viewScale * zoomFactor, MIN_ZOOM, MAX_ZOOM)
@@ -279,32 +381,32 @@ export function createCameraController(
   }
 
   function handleCameraDoubleClick(event: MouseEvent): void {
-    if (!state.enabled || event.button !== 0) return
+    if (event.button !== 0) return
     event.preventDefault()
     stopCameraDrag()
-    resetCameraModeOffsets()
+    resetView()
   }
 
   function handleCanvasContextMenu(event: Event): void {
-    if (!state.enabled) return
     event.preventDefault()
   }
 
   function handlePointerLeave(event: PointerEvent): void {
+    // Захваченный палец продолжает жест даже за пределами canvas.
+    if (pointers.has(event.pointerId)) return
     if (!state.dragging || event.pointerId !== state.pointerId) return
-    stopCameraDrag()
+    stopCameraDrag(event)
   }
 
   function isRotationDragActive(): boolean {
-    return state.enabled && state.dragging && state.dragMode === 'rotate'
+    return state.dragging && state.dragMode === 'rotate'
   }
 
   return {
     state,
     getActiveCamera,
     getActiveView,
-    setCameraModeEnabled,
-    resetCameraModeOffsets,
+    resetView,
     startCameraDrag,
     updateCameraDrag,
     stopCameraDrag,

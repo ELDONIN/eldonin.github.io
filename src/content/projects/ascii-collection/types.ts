@@ -101,7 +101,6 @@ export interface TerminalCell {
 export interface AnyPanel {
   id: string
   label: string
-  big: boolean
   createState(): object
   enter(state: object, ctx: AppContext): void
   render(state: object, ctx: AppContext, view: PanelView): PanelResult
@@ -113,7 +112,6 @@ export interface AnyPanel {
 
 export interface SettingsApi {
   close(): void
-  isBig(): boolean
   renderInline(ctx: AppContext, layout: { maxRows: number; maxWidth: number }): PanelResult
   setOrigin(row: number, col: number): void
   pointerMove(ctx: AppContext, cell: TerminalCell | null): boolean
@@ -126,7 +124,6 @@ export interface SettingsApi {
 export interface Panel<State = Record<string, unknown>> {
   id: string
   label: string
-  big: boolean
   createState(): State
   enter(state: State, ctx: AppContext): void
   render(state: State, ctx: AppContext, view: PanelView): PanelResult
@@ -148,18 +145,9 @@ export interface Row {
   segments: readonly Segment[]
 }
 
-/** Крупный слой вкладки: своя сетка, сдвинутая от левого верхнего угла терминала. */
-export interface GridLayer {
-  rows: readonly Row[]
-  xCh: number
-  yPx: number
-  scale: number
-}
-
 export interface GridScreen {
   kind: 'grid'
   rows: readonly Row[]
-  layers?: readonly GridLayer[]
   /** Сенсорный жест: none нужен областям, которые сами обрабатывают свайп. */
   touchAction?: 'none' | 'pan-y'
 }

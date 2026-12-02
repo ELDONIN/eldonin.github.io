@@ -84,26 +84,6 @@
   white-space: pre;
 }
 
-/* Крупный слой вкладок Games, Links и Settings. */
-.bigLayer {
-  position: absolute;
-  pointer-events: none;
-}
-
-.bigTerminal {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--text);
-  white-space: pre;
-  font-family: 'IBM VGA 8x16', 'Courier New', Courier, monospace;
-  letter-spacing: 0;
-  font-kerning: none;
-  font-variant-ligatures: none;
-  font-synthesis: none;
-  -webkit-font-smoothing: none;
-}
-
 .artScreen {
   position: relative;
   width: 100%;

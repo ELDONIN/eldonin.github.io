@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pinchDistance, pinchZoom } from './pinch'
+import { pinchDistance, pinchMidpoint, pinchZoom } from './pinch'
 
 describe('pinchDistance', () => {
   it('считает расстояние между пальцами', () => {
@@ -8,6 +8,12 @@ describe('pinchDistance', () => {
 
   it('не даёт нулевую дистанцию при совпавших точках', () => {
     expect(pinchDistance({ x: 10, y: 10 }, { x: 10, y: 10 })).toBe(1)
+  })
+})
+
+describe('pinchMidpoint', () => {
+  it('возвращает середину между пальцами', () => {
+    expect(pinchMidpoint({ x: 0, y: 10 }, { x: 4, y: -6 })).toEqual({ x: 2, y: 2 })
   })
 })
 

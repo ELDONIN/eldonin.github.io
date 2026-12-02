@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { pageMetadata } from '@/shared/lib/seo'
+import { VisuallyHidden } from '@/shared/ui/VisuallyHidden/VisuallyHidden'
 
 export const metadata = pageMetadata({
   title: 'Gnozila',
@@ -13,16 +14,18 @@ export const metadata = pageMetadata({
  * Корень сайта — статический редирект на Playground (docs/REQUIREMENTS.md § 1. Общее).
  * `redirect()` в статическом экспорте даёт пустую страницу ошибки до гидрации,
  * поэтому редирект задан мета-тегом: он работает и без JavaScript.
+ * Запасная ссылка визуально скрыта, чтобы не мелькать до перехода; для
+ * скринридера и клавиатуры она остаётся доступной.
  */
 export default function Page() {
   return (
     <>
       <meta httpEquiv="refresh" content="0; url=/playground/" />
-      <p>
+      <VisuallyHidden as="p">
         <Link href="/playground/" lang="en">
           Go to Playground
         </Link>
-      </p>
+      </VisuallyHidden>
     </>
   )
 }

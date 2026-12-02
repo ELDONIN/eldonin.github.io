@@ -3,9 +3,9 @@
 //
 // Вкладки переключаются только мышью. Содержимое вкладки управляется и мышью, и клавиатурой
 // (стрелки, Enter). Содержимое выровнено по центру области, подсказка стоит у нижнего края.
-// Games, Links и часть Settings рисуются крупно (32px) отдельным слоем поверх клеток 16px:
-// одна крупная клетка занимает 2x2 обычных. Игры открываются в правой области, пока панель
-// вкладок остаётся на экране (renderSidebar, hitSidebar).
+// Игры, список Settings и панель Reset data - карточки 16px с мини-артами (cards.ts).
+// Игры открываются в правой области, пока панель вкладок остаётся на экране
+// (renderSidebar, hitChrome).
 
 import {
   BANNERS,
@@ -22,9 +22,10 @@ import {
 import { ASCII_ARTS } from './ascii-arts'
 import type { AsciiArt } from './ascii-arts'
 import { ASCII_LINKS } from './ascii-links'
+import { barStyle, buildCardGrid, cardArt } from './cards'
+import type { CardPlacement } from './cards'
 import { isTapGesture } from '@/shared/lib/host/tap'
 import { scrollRowsForDrag } from './lib/gestures'
-import type { CSSProperties } from 'react'
 import type {
   AppContext,
   GridScreen,
@@ -83,9 +84,8 @@ interface ListState {
 }
 
 interface LauncherHits {
-  big: boolean
   arts?: { area: Area; boxes: ArtBox[]; scroll: number }
-  games?: { x: number; y: number; width: number; count: number }
+  games?: { x: number; y: number; placements: readonly CardPlacement[] }
   links?: { x: number; y: number; width: number; count: number }
 }
 
@@ -104,6 +104,8 @@ export interface LauncherLayout {
   sidebarWidth: number
   dividerCol: number
   separatorRow: number
+  titleUnderlineRow: number
+  titleDividerRow: number
   contentX: number
   contentTop: number
   contentWidth: number
@@ -116,9 +118,6 @@ export interface LauncherLayout {
   titleRow: number
   contentOffsetCols: number
   contentOffsetRows: number
-  bigScale: number
-  bigLayerX: number
-  bigLayerY: number
 }
 
 interface LauncherState {
@@ -181,7 +180,6 @@ const SIDEBAR_WIDTH = TITLE_WIDTH + 5
 const DIVIDER_COL = SIDEBAR_WIDTH
 const CONTENT_X = SIDEBAR_WIDTH + 2
 // Пункты меню выравниваются по центру по высоте под заголовком.
-const BIG_SCALE = 2
 const CONTENT_TOP = 1
 // Над названием две пустые строки.
 const TITLE_ROW = 2
@@ -197,12 +195,16 @@ const SCROLL_STEP = 3
 const COMPACT_MAX_COLS = 120
 const COMPACT_MAX_ROWS = 34
 const COMPACT_TITLE = 'ASCII COLLECTION'
+const COMPACT_TITLE_ROW = 1
+const COMPACT_TITLE_UNDERLINE_ROW = COMPACT_TITLE_ROW + 1
+const COMPACT_TITLE_DIVIDER_ROW = COMPACT_TITLE_UNDERLINE_ROW + 1
+const COMPACT_TABS_TOP = COMPACT_TITLE_DIVIDER_ROW + 1
 const COMPACT_TAB_HEIGHT = 3
-const COMPACT_CONTENT_TOP = 4
-const COMPACT_FOOTER_ROWS = 1
+const COMPACT_FOOTER_ROWS = 2
 const COMPACT_MENU_WIDTH = 8
 const COMPACT_TAB_MIN_WIDTH = 6
 const COMPACT_TAB_GAP = 1
+const COMPACT_TAB_GAP_MAX = 6
 
 export function resolveLauncherLayout(cols: number, rows: number, active = false): LauncherLayout {
   const safeCols = Math.max(1, Math.floor(cols))
@@ -219,6 +221,8 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
       sidebarWidth: SIDEBAR_WIDTH,
       dividerCol: DIVIDER_COL,
       separatorRow: SEPARATOR_ROW,
+      titleUnderlineRow: -1,
+      titleDividerRow: -1,
       contentX: CONTENT_X,
       contentTop: CONTENT_TOP,
       contentWidth: Math.max(10, safeCols - CONTENT_X - 2),
@@ -237,17 +241,15 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
       titleRow: TITLE_ROW,
       contentOffsetCols: CONTENT_X,
       contentOffsetRows: 0,
-      bigScale: BIG_SCALE,
-      bigLayerX: CONTENT_X,
-      bigLayerY: CONTENT_TOP * 16,
     }
   }
 
   const footerRows = COMPACT_FOOTER_ROWS
   const footerY = Math.max(0, safeRows - footerRows)
-  const contentTop = Math.min(COMPACT_CONTENT_TOP, Math.max(0, footerY - 1))
   const title = COMPACT_TITLE.slice(0, Math.max(1, safeCols - 2))
-  const tabsTop = 1
+  const tabsTop = COMPACT_TABS_TOP
+  const separatorRow = tabsTop + COMPACT_TAB_HEIGHT
+  const contentTop = Math.min(separatorRow + 1, Math.max(0, footerY - 1))
   const startX = active ? COMPACT_MENU_WIDTH + 1 : 1
   return {
     compact: true,
@@ -255,7 +257,9 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
     rows: safeRows,
     sidebarWidth: 0,
     dividerCol: -1,
-    separatorRow: -1,
+    separatorRow,
+    titleUnderlineRow: COMPACT_TITLE_UNDERLINE_ROW,
+    titleDividerRow: COMPACT_TITLE_DIVIDER_ROW,
     contentX: 1,
     contentTop,
     contentWidth: Math.max(1, safeCols - 2),
@@ -273,12 +277,9 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
       : null,
     titleLines: [title],
     titleX: Math.max(0, Math.floor((safeCols - title.length) / 2)),
-    titleRow: 0,
+    titleRow: COMPACT_TITLE_ROW,
     contentOffsetCols: 0,
     contentOffsetRows: contentTop,
-    bigScale: BIG_SCALE,
-    bigLayerX: 1,
-    bigLayerY: contentTop * 16,
   }
 }
 
@@ -294,13 +295,18 @@ function compactTabLabels(cols: number): readonly string[] {
 
 function buildCompactTabs(cols: number, top: number, startX: number): TabRect[] {
   const labels = compactTabLabels(cols)
-  const gap = COMPACT_TAB_GAP
-  const available = Math.max(labels.length, cols - startX - gap * (labels.length - 1))
+  const available = Math.max(labels.length, cols - startX - COMPACT_TAB_GAP * (labels.length - 1))
   const maxWidth = Math.floor(available / labels.length)
   const widths = labels.map((label) =>
     Math.max(3, Math.min(Math.max(COMPACT_TAB_MIN_WIDTH, textLength(label) + 2), maxWidth)),
   )
-  const total = widths.reduce((sum, width) => sum + width, 0) + gap * (labels.length - 1)
+  const contentWidth = widths.reduce((sum, width) => sum + width, 0)
+  const free = Math.max(0, cols - startX - 1 - contentWidth)
+  const gap = Math.max(
+    COMPACT_TAB_GAP,
+    Math.min(COMPACT_TAB_GAP_MAX, Math.floor(free / Math.max(1, labels.length - 1))),
+  )
+  const total = contentWidth + gap * (labels.length - 1)
   let x = startX <= 1 ? Math.max(1, Math.floor((cols - total) / 2)) : startX
   return widths.map((width, index) => {
     const rect: TabRect = { index, row: top, col: x, width, height: COMPACT_TAB_HEIGHT }
@@ -311,7 +317,7 @@ function buildCompactTabs(cols: number, top: number, startX: number): TabRect[] 
 
 export function createLauncher(): LauncherApi {
   const state: LauncherState = {
-    tab: null, // null - ничего не выбрано, показывается "Click on the menu item"
+    tab: TAB_ARTS, // при первом входе сразу открыта вкладка ARTS
     arts: { scroll: 0, active: -1, layout: null, viewHeight: 0 },
     // hover - пункт под мышью, kbd - выбор стрелками (подсвечивается, пока мышь не сдвинули)
     games: { index: 0, hover: -1, kbd: false },
@@ -334,8 +340,8 @@ export function createLauncher(): LauncherApi {
   function restore(saved: unknown): void {
     const record = typeof saved === 'object' && saved !== null ? (saved as { tab?: unknown }) : null
     const raw = record?.tab
-    const tab = typeof raw === 'number' ? Math.floor(raw) : null
-    state.tab = tab !== null && tab >= 0 && tab < TABS.length ? tab : null
+    const tab = typeof raw === 'number' ? Math.floor(raw) : TAB_ARTS
+    state.tab = tab >= 0 && tab < TABS.length ? tab : TAB_ARTS
     state.drag = null
   }
 
@@ -360,10 +366,6 @@ export function createLauncher(): LauncherApi {
   }
 
   // ---------- render ----------
-  function isBigTab(settings: SettingsApi): boolean {
-    return state.tab === TAB_GAMES || (state.tab === TAB_SETTINGS && settings.isBig())
-  }
-
   function fullSize(ctx: AppContext): { cols: number; rows: number } {
     return {
       cols: Math.max(1, ctx.viewportCols + ctx.contentOffsetCols),
@@ -395,22 +397,7 @@ export function createLauncher(): LauncherApi {
       height: Math.max(3, layout.footerY - 1 - layout.contentTop),
     }
 
-    // Крупный слой: своя сетка, каждая клетка вдвое больше.
-    const big = isBigTab(settings)
-    let layer: { canvas: Canvas; marks: Mark[] } | null = null
-    let target: { canvas: Canvas; marks: Mark[]; area: Area } = { canvas, marks, area }
-    if (big) {
-      const bigCols = Math.max(10, Math.floor(area.width / layout.bigScale))
-      // Крупный слой занимает область над подсказкой; подсказка всегда рисуется обычным шрифтом.
-      const bigRows = Math.max(4, Math.floor((area.height + 1) / layout.bigScale))
-      layer = { canvas: createCanvas(bigCols, bigRows), marks: [] }
-      target = {
-        canvas: layer.canvas,
-        marks: layer.marks,
-        area: { x: 0, y: 0, width: bigCols, footerY: bigRows, height: bigRows },
-      }
-    }
-    state.hits = { big }
+    state.hits = {}
     state.hint = []
 
     if (layout.compact) {
@@ -425,13 +412,13 @@ export function createLauncher(): LauncherApi {
         drawArts(canvas, marks, area)
         break
       case TAB_GAMES:
-        drawGames(target.canvas, target.marks, target.area, ctx)
+        drawGames(canvas, marks, area, ctx)
         break
       case TAB_SETTINGS:
-        drawSettings(target.canvas, target.marks, target.area, ctx, settings)
+        drawSettings(canvas, marks, area, ctx, settings)
         break
       case TAB_LINKS:
-        drawLinks(target.canvas, target.marks, target.area)
+        drawLinks(canvas, marks, area)
         break
       default:
         drawCentered(canvas, area, ['Click on the menu item'], true)
@@ -447,19 +434,6 @@ export function createLauncher(): LauncherApi {
         canvas.map((row) => row.join('')),
         marks,
       ),
-      layers: layer
-        ? [
-            {
-              rows: buildRows(
-                layer.canvas.map((row) => row.join('')),
-                layer.marks,
-              ),
-              xCh: layout.bigLayerX,
-              yPx: layout.bigLayerY,
-              scale: layout.bigScale,
-            },
-          ]
-        : undefined,
       touchAction: state.tab === TAB_ARTS ? 'none' : undefined,
     }
   }
@@ -552,6 +526,23 @@ export function createLauncher(): LauncherApi {
         '< MENU',
         layout.menuRect.width,
       )
+    }
+
+    if (layout.separatorRow >= 0) {
+      drawText(canvas, 0, layout.separatorRow, BOX_DOUBLE.h.repeat(layout.cols), layout.cols)
+    }
+    if (layout.titleUnderlineRow >= 0) {
+      const title = layout.titleLines[0] ?? ''
+      drawText(
+        canvas,
+        layout.titleX,
+        layout.titleUnderlineRow,
+        '¨'.repeat(textLength(title)),
+        layout.cols - layout.titleX,
+      )
+    }
+    if (layout.titleDividerRow >= 0) {
+      drawText(canvas, 0, layout.titleDividerRow, BOX_DOUBLE.h.repeat(layout.cols), layout.cols)
     }
   }
 
@@ -730,34 +721,31 @@ export function createLauncher(): LauncherApi {
   // ----- GAMES -----
   function drawGames(canvas: Canvas, marks: Mark[], area: Area, ctx: AppContext): void {
     const programs = gamePrograms(ctx)
-    const labels = programs.map((program) => program.label ?? program.id)
-    const table = buildTable(
-      [Math.max(14, ...labels.map((label) => label.length))],
-      ['Game'],
-      labels.map((label) => [label]),
-    )
-    const tableWidth = table[0]?.length ?? 0
-    const x = centerX(area, tableWidth)
-    const y = centerY(area, table.length)
-    table.forEach((line, row) => {
-      drawText(canvas, x, y + row, line, area.width)
-    })
-
+    const cards = programs.map((program) => ({
+      title: program.label ?? program.id,
+      art: cardArt(program.id),
+    }))
     const highlighted =
       state.games.hover >= 0 ? state.games.hover : state.games.kbd ? state.games.index : -1
-    if (highlighted >= 0) {
-      addMark(marks, y + 3 + highlighted, x + 1, x + tableWidth - 1, 'hl')
-    }
+    const grid = buildCardGrid(cards, area.width, highlighted)
+    const x = centerX(area, grid.width)
+    const y = centerY(area, grid.height)
+    grid.lines.forEach((line, row) => {
+      drawText(canvas, x, y + row, line, area.width)
+    })
+    grid.marks.forEach((mark) => {
+      marks.push({ ...mark, row: mark.row + y, from: mark.from + x, to: mark.to + x })
+    })
 
     drawFooter(
       canvas,
       area,
       state.layout?.compact
         ? [['TAP - Open', 'ENTER - Open']]
-        : [['UP/DOWN - Select', 'LMB/ENTER - Open']],
+        : [['ARROWS - Select', 'LMB/ENTER - Open']],
     )
     if (state.hits) {
-      state.hits.games = { x, y: y + 3, width: tableWidth, count: programs.length }
+      state.hits.games = { x, y, placements: grid.placements }
     }
   }
 
@@ -827,7 +815,7 @@ export function createLauncher(): LauncherApi {
       area,
       state.layout?.compact
         ? [['TAP - Open', 'ENTER - Open']]
-        : [['UP/DOWN - Select', 'LMB/ENTER - Open']],
+        : [['ARROWS - Select', 'LMB/ENTER - Open']],
     )
     if (state.hits) {
       state.hits.links = { x, y: y + 3, count: links.length, width: tableWidth }
@@ -904,15 +892,20 @@ export function createLauncher(): LauncherApi {
       return
     }
 
-    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    const next = event.key === 'ArrowDown' || event.key === 'ArrowRight'
+    if (
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'ArrowRight'
+    ) {
       event.preventDefault()
-      const down = event.key === 'ArrowDown'
       list.hover = -1
       if (!list.kbd) {
         list.kbd = true
-        list.index = down ? 0 : count - 1
+        list.index = next ? 0 : count - 1
       } else {
-        list.index = (list.index + (down ? 1 : -1) + count) % count
+        list.index = (list.index + (next ? 1 : -1) + count) % count
       }
     } else if (event.key === 'Enter' && list.kbd) {
       event.preventDefault()
@@ -1049,7 +1042,7 @@ export function createLauncher(): LauncherApi {
     if (state.settings) {
       const contentX = state.layout?.contentX ?? CONTENT_X
       const inContent = cell !== null && state.tab === TAB_SETTINGS && cell.col >= contentX
-      overSetting = state.settings.pointerMove(ctx, inContent ? toLayerCell(cell) : null)
+      overSetting = state.settings.pointerMove(ctx, inContent ? cell : null)
     }
     ctx.setCursor(hit || overSetting ? 'pointer' : 'default')
   }
@@ -1064,8 +1057,7 @@ export function createLauncher(): LauncherApi {
     const hit = cell ? hitTest(cell) : null
     if (!hit) {
       const contentX = state.layout?.contentX ?? CONTENT_X
-      const local =
-        cell && state.tab === TAB_SETTINGS && cell.col >= contentX ? toLayerCell(cell) : null
+      const local = cell && state.tab === TAB_SETTINGS && cell.col >= contentX ? cell : null
       if (local && settings.pointerDown(ctx, local)) {
         event.preventDefault()
       }
@@ -1137,12 +1129,6 @@ export function createLauncher(): LauncherApi {
       return null
     }
 
-    // Клетка в сетке слоя, в котором нарисована вкладка (для крупного слоя - своя сетка).
-    const local = toLayerCell(cell)
-    if (!local) {
-      return null
-    }
-
     if (hits.arts) {
       const { area, boxes, scroll } = hits.arts
       const inside =
@@ -1161,36 +1147,28 @@ export function createLauncher(): LauncherApi {
     }
 
     if (hits.games) {
-      const { x, y, width, count } = hits.games
-      const index = local.row - y
-      if (local.col >= x && local.col < x + width && index >= 0 && index < count) {
-        return { kind: 'game', index }
+      const { x, y, placements } = hits.games
+      const found = placements.find(
+        (placement) =>
+          cell.col >= x + placement.x &&
+          cell.col < x + placement.x + placement.width &&
+          cell.row >= y + placement.y &&
+          cell.row < y + placement.y + placement.height,
+      )
+      if (found) {
+        return { kind: 'game', index: found.index }
       }
     }
 
     if (hits.links) {
       const { x, y, width, count } = hits.links
-      const index = local.row - y
-      if (local.col >= x && local.col < x + width && index >= 0 && index < count) {
+      const index = cell.row - y
+      if (cell.col >= x && cell.col < x + width && index >= 0 && index < count) {
         return { kind: 'link', index }
       }
     }
 
     return null
-  }
-
-  // Клетка экрана -> клетка слоя вкладки (для крупного слоя делится на 2); null вне области.
-  function toLayerCell(cell: TerminalCell): TerminalCell | null {
-    if (!state.hits || !state.hits.big) {
-      return cell
-    }
-    const layout = state.layout
-    const contentX = layout?.bigLayerX ?? CONTENT_X
-    const contentTop = layout?.contentTop ?? CONTENT_TOP
-    const bigScale = layout?.bigScale ?? BIG_SCALE
-    const col = Math.floor((cell.col - contentX) / bigScale)
-    const row = Math.floor((cell.row - contentTop) / bigScale)
-    return col >= 0 && row >= 0 ? { col, row } : null
   }
 
   function onWheel(ctx: AppContext, event: PointerEventLike): void {
@@ -1288,20 +1266,6 @@ function drawText(canvas: Canvas, x: number, y: number, text: string, maxWidth =
     }
     const char = chars[index]
     if (char !== undefined) row[px] = char
-  }
-}
-
-// Плашка названия наведённого арта: полоса от середины первой клетки до середины последней.
-// row 0 - нижняя половина клеток, 1 - целиком (текст инвертируется), 2 - верхняя половина.
-function barStyle(row: number): CSSProperties {
-  const height = row === 1 ? '100%' : '50%'
-  const position = row === 0 ? '100%' : '0'
-  return {
-    color: row === 1 ? 'var(--bg)' : undefined,
-    backgroundImage: 'linear-gradient(var(--text),var(--text))',
-    backgroundRepeat: 'no-repeat',
-    backgroundSize: `calc(100% - 1ch) ${height}`,
-    backgroundPosition: `0.5ch ${position}`,
   }
 }
 

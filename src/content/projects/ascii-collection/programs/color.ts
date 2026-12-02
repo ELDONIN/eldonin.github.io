@@ -84,7 +84,6 @@ export function createColorPanel(): Panel<ColorState> {
   return {
     id: 'color',
     label: 'Color change',
-    big: false,
     createState,
     enter,
     render,

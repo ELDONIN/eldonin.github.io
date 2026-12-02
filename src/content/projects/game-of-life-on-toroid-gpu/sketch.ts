@@ -2,7 +2,7 @@
 import type { HostControls, HostSize, Sketch } from '@/shared/ui/CanvasHost/CanvasHost'
 import { claimGlobalKeys } from '@/shared/lib/host/keys'
 import { onThemeChange, readHostTokens } from '@/shared/lib/host/palette'
-import { pinchDistance, pinchZoom } from './lib/pinch'
+import { pinchDistance, pinchZoom } from '@/shared/lib/host/pinch'
 
 interface Vec3 {
   x: number

@@ -40,7 +40,7 @@ export const projects = [
       title: 'ASCII Collection',
       description: 'ASCII-меню с артами, 3D-рендерером и парой классических игр',
       createDate: '2026-03-27',
-      updateDate: '2026-11-23',
+      updateDate: '2026-12-02',
       tags: ['other'],
     },
     load: () => import('./projects/ascii-collection'),

@@ -59,6 +59,18 @@ export function TerminalView({ screen }: { screen: ProgramOutput }) {
     }
     return (
       <div className={styles.artScreen}>
+        {screen.back ? (
+          <div
+            className={styles.artBack}
+            style={{
+              width: `${String(screen.back.cols)}ch`,
+              height: `${String(screen.back.rows * 16)}px`,
+            }}
+            aria-hidden="true"
+          >
+            {screen.back.label}
+          </div>
+        ) : null}
         <pre className={styles.artLines} style={artStyle}>
           {screen.rows.map((row, index) => (
             <RowView key={index} row={row} />

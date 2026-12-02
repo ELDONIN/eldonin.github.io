@@ -89,8 +89,8 @@ export default function Project() {
     const contentHeight = Math.max(0, rect.height - paddingY)
 
     engine.resize(
-      Math.max(52, Math.floor(contentWidth / charWidth)),
-      Math.max(26, Math.floor(contentHeight / charHeight)),
+      Math.max(1, Math.floor(contentWidth / charWidth)),
+      Math.max(1, Math.floor(contentHeight / charHeight)),
       charWidth / charHeight,
     )
   }, [engine, width, height, fontReady])
@@ -159,6 +159,12 @@ export default function Project() {
   )
   const getSnapshot = useCallback(() => engine?.getScreen() ?? EMPTY_SCREEN, [engine])
   const screen = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const touchAction =
+    screen.kind === 'art'
+      ? screen.touchAction
+      : screen.kind === 'grid'
+        ? screen.touchAction
+        : undefined
 
   return (
     <div className={styles.root} ref={rootRef}>
@@ -170,7 +176,7 @@ export default function Project() {
           role="application"
           aria-label="ASCII Collection"
           aria-describedby={hintId}
-          style={{ cursor }}
+          style={{ cursor, touchAction }}
         >
           <TerminalView screen={screen} />
         </div>
@@ -178,7 +184,9 @@ export default function Project() {
       <VisuallyHidden as="p" id={hintId}>
         ASCII Collection — терминал с программами: 3D-рендер, игра «Жизнь», змейка и просмотр
         ASCII-арта. Стрелки выбирают пункт меню, Enter запускает, Esc выходит из программы. Колесо
-        мыши прокручивает экран, двойной клик открывает программу.
+        мыши прокручивает экран, клик или тап открывает программу. На сенсорных экранах тап выбирает
+        пункт, свайп по артам прокручивает список, а при просмотре арта тап по половине листает, тап
+        по MENU возвращает в меню.
       </VisuallyHidden>
       <span className={styles.measure} ref={measureRef} aria-hidden="true">
         M

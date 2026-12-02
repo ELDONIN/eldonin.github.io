@@ -3,6 +3,7 @@ import {
   UI_INSET_LEFT,
   UI_INSET_TOP,
   buildHintTable,
+  buildHintText,
   buildRows,
   centerText,
   fieldBorder,
@@ -151,21 +152,38 @@ function restoreState(savedState: unknown): SnakeState {
 function render(programState: SnakeState, ctx: AppContext): ProgramOutput {
   ensureBoard(programState, ctx)
   const lines: string[] = []
-  const banner = BANNERS.snake
+  const compact = ctx.compact
+  const banner = compact ? [] : BANNERS.snake
   const boardWidth = programState.cols + 2
-  const footerLines = buildHintTable(
-    [
-      [`Score:  ${String(programState.score).padStart(3)}`, 'ARROWS/WASD - Move'],
-      [`Record: ${String(programState.bestScore).padStart(3)}`, 'ENTER/R - Restart'],
-      ['', 'ESC - Exit'],
-    ],
-    { width: boardWidth },
-  )
+  const footerLines = compact
+    ? buildHintText([
+        [
+          `Score: ${String(programState.score).padStart(3)}  Record: ${String(programState.bestScore).padStart(3)}`,
+        ],
+        ['ARROWS/WASD - Move', 'ENTER/R - Restart'],
+        ['ESC - Exit'],
+      ])
+    : buildHintTable(
+        [
+          [`Score:  ${String(programState.score).padStart(3)}`, 'ARROWS/WASD - Move'],
+          [`Record: ${String(programState.bestScore).padStart(3)}`, 'ENTER/R - Restart'],
+          ['', 'ESC - Exit'],
+        ],
+        { width: boardWidth },
+      )
   const statusLine = getStatusLine(programState)
-  const blockWidth = Math.max(boardWidth, banner[0]?.length ?? 0, footerLines[0]?.length ?? 0)
-  // баннер + строка статуса + поле с рамкой + пустая строка + таблица
-  const blockHeight = banner.length + 1 + (programState.rows + 2) + 1 + footerLines.length
-  const topInset = Math.max(UI_INSET_TOP, Math.floor((ctx.viewportRows - blockHeight) / 2))
+  const blockWidth = Math.max(
+    boardWidth,
+    ...banner.map((line) => line.length),
+    ...footerLines.map((line) => line.length),
+  )
+  // баннер + пустая строка (если баннер есть) + поле с рамкой + пустая строка + подсказки
+  const headerRows = banner.length ? banner.length + 1 : 0
+  const blockHeight = headerRows + (programState.rows + 2) + 1 + footerLines.length
+  const topInset = Math.max(
+    compact ? 0 : UI_INSET_TOP,
+    Math.floor((ctx.viewportRows - blockHeight) / 2),
+  )
   const leftInset = Math.max(UI_INSET_LEFT, Math.floor((ctx.viewportCols - blockWidth) / 2))
   const leftPadding = ' '.repeat(leftInset)
   const boardPadding = `${leftPadding}${' '.repeat(Math.floor((blockWidth - boardWidth) / 2))}`
@@ -182,10 +200,12 @@ function render(programState: SnakeState, ctx: AppContext): ProgramOutput {
     lines.push('')
   }
 
-  banner.forEach((line) => {
-    lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
-  })
-  lines.push('')
+  if (banner.length) {
+    banner.forEach((line) => {
+      lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
+    })
+    lines.push('')
+  }
 
   // GAME OVER / WIN - в центре поля, инверсией, чтобы отличаться от фона.
   const message = statusLine ? ` ${statusLine} ` : ''
@@ -309,6 +329,12 @@ function ensureBoard(state: SnakeState, ctx: AppContext): void {
 }
 
 function getSnakeMetrics(ctx: AppContext): { cols: number; rows: number } {
+  if (ctx.compact) {
+    return {
+      cols: Math.max(24, Math.min(42, ctx.viewportCols - 4)),
+      rows: Math.max(6, Math.min(18, ctx.viewportRows - 7)),
+    }
+  }
   return {
     // Не уже таблицы подсказок: её ширина равна ширине поля.
     cols: Math.max(37, Math.min(42, ctx.viewportCols - 16)),

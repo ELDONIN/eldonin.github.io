@@ -3,6 +3,7 @@ import {
   UI_INSET_LEFT,
   UI_INSET_TOP,
   buildHintTable,
+  buildHintText,
   buildRows,
   centerText,
   fieldBorder,
@@ -18,8 +19,6 @@ const FIRST_SPRAY_LEVEL = 3
 // Таблица подсказок не шире прежнего поля (80 + рамка), хотя поле стало больше.
 const HINT_MAX_WIDTH = 82
 const SPRAY_DENSITY = 0.6
-// Таблица подсказок в режиме правки: 2 строки + 2 границы.
-const FOOTER_HEIGHT = 4
 const FOOTER_MODES: readonly Pick<GameOfLifeState, 'running' | 'finished'>[] = [
   { running: false, finished: false },
   { running: true, finished: false },
@@ -174,27 +173,61 @@ function getFooterRows(state: FooterState): string[][] {
   ]
 }
 
+function getCompactFooterLines(state: FooterState): string[] {
+  if (state.running) {
+    return buildHintText([
+      [
+        `GEN ${String(state.generation).padStart(6)}`,
+        `POP ${String(state.population).padStart(6)}`,
+      ],
+      [state.finished ? 'ANY KEY - Edit' : 'E - Edit', 'ESC - Exit'],
+    ])
+  }
+
+  return buildHintText([
+    ['FILL LMB', 'CLEAR RMB', 'START ENTER'],
+    ['BRUSH [ ]', 'RANDOM R', 'CLEAR DEL'],
+    ['ESC - Exit'],
+  ])
+}
+
 function render(programState: GameOfLifeState, ctx: AppContext): ProgramOutput {
   const state = programState
   const metrics = getGameOfLifeMetrics(ctx)
   ensureBoard(state, metrics.fieldCols, metrics.fieldRows)
   const visibleCols = Math.min(metrics.fieldCols, state.cols)
   const visibleRows = Math.min(metrics.fieldRows, state.rows)
-  const banner = BANNERS.gameoflife
-  // Ширина таблицы подсказок одинакова во всех режимах (правка, игра, конец игры)
-  // и равна ширине блока, чтобы она не прыгала при смене режима.
-  const widestFooter = Math.max(
-    ...FOOTER_MODES.map(
-      (mode) => buildHintTable(getFooterRows({ ...state, ...mode }))[0]?.length ?? 0,
-    ),
-  )
+  const compact = ctx.compact
+  const banner = compact ? [] : BANNERS.gameoflife
   const frameWidth = visibleCols + 2
-  const blockWidth = Math.max(frameWidth, banner[0]?.length ?? 0, widestFooter)
-  const footerLines = buildHintTable(getFooterRows(state), {
-    width: Math.max(widestFooter, Math.min(blockWidth, HINT_MAX_WIDTH)),
-  })
-  const blockHeight = banner.length + 1 + (visibleRows + 2) + 1 + FOOTER_HEIGHT
-  const topInset = Math.max(UI_INSET_TOP, Math.floor((ctx.viewportRows - blockHeight) / 2))
+  let footerLines: string[]
+  let blockWidth: number
+  if (compact) {
+    footerLines = getCompactFooterLines(state)
+    blockWidth = Math.max(
+      frameWidth,
+      ...banner.map((line) => line.length),
+      ...footerLines.map((line) => line.length),
+    )
+  } else {
+    // Ширина таблицы подсказок одинакова во всех режимах (правка, игра, конец игры)
+    // и равна ширине блока, чтобы она не прыгала при смене режима.
+    const widestFooter = Math.max(
+      ...FOOTER_MODES.map(
+        (mode) => buildHintTable(getFooterRows({ ...state, ...mode }))[0]?.length ?? 0,
+      ),
+    )
+    blockWidth = Math.max(frameWidth, banner[0]?.length ?? 0, widestFooter)
+    footerLines = buildHintTable(getFooterRows(state), {
+      width: Math.max(widestFooter, Math.min(blockWidth, HINT_MAX_WIDTH)),
+    })
+  }
+  const headerRows = banner.length ? banner.length + 1 : 0
+  const blockHeight = headerRows + (visibleRows + 2) + 1 + footerLines.length
+  const topInset = Math.max(
+    compact ? 0 : UI_INSET_TOP,
+    Math.floor((ctx.viewportRows - blockHeight) / 2),
+  )
   const leftInset = Math.max(UI_INSET_LEFT, Math.floor((ctx.viewportCols - blockWidth) / 2))
   const leftPadding = ' '.repeat(leftInset)
   const frameOffset = Math.floor((blockWidth - frameWidth) / 2)
@@ -208,10 +241,12 @@ function render(programState: GameOfLifeState, ctx: AppContext): ProgramOutput {
     lines.push('')
   }
 
-  banner.forEach((line) => {
-    lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
-  })
-  lines.push('')
+  if (banner.length) {
+    banner.forEach((line) => {
+      lines.push(`${leftPadding}${centerText(line, blockWidth)}`)
+    })
+    lines.push('')
+  }
 
   lines.push(`${framePadding}${border.top}`)
   for (let row = 0; row < visibleRows; row += 1) {
@@ -238,7 +273,7 @@ function render(programState: GameOfLifeState, ctx: AppContext): ProgramOutput {
 
   state.viewport = {
     originX: leftInset + frameOffset + 1,
-    originY: topInset + banner.length + 1 + 1,
+    originY: topInset + headerRows + 1,
     cols: visibleCols,
     rows: visibleRows,
   }
@@ -471,6 +506,12 @@ function exitToMenu(programState: GameOfLifeState, ctx: AppContext): void {
 
 // Баннер сверху и таблица подсказок снизу занимают место.
 function getGameOfLifeMetrics(ctx: AppContext): { fieldCols: number; fieldRows: number } {
+  if (ctx.compact) {
+    return {
+      fieldCols: Math.max(12, Math.min(120, ctx.viewportCols - 6)),
+      fieldRows: Math.max(6, Math.min(40, ctx.viewportRows - 9)),
+    }
+  }
   const fieldCols = Math.max(16, Math.min(120, ctx.viewportCols - UI_INSET_LEFT - 8))
   const fieldRows = Math.max(8, Math.min(40, ctx.viewportRows - 13))
   return { fieldCols, fieldRows }

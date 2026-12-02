@@ -9,8 +9,7 @@ export const links = [
   },
   {
     title: 'ふるかわけい面白チャンネル',
-    description:
-      'Сборник 3D проектов и игр',
+    description: 'Сборник 3D проектов и игр',
     url: 'https://keifurukawafunnych.com/',
   },
   {
@@ -55,8 +54,7 @@ export const links = [
   },
   {
     title: 'Otiosumax page',
-    description:
-      'Сайт моего другана',
+    description: 'Сайт моего другана',
     url: 'https://otiosumax.ru/',
   },
   {

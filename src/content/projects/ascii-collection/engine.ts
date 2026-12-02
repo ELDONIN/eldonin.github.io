@@ -11,7 +11,7 @@ import {
   textToRows,
   writeStorageJson,
 } from './core'
-import { CONTENT_COLS, createLauncher } from './launcher'
+import { createLauncher, resolveLauncherLayout } from './launcher'
 import type { PointerEventLike, RectLike } from './types'
 import { createArtViewProgram } from './programs/arts'
 import { createGameOfLifeProgram } from './programs/gameoflife'
@@ -90,7 +90,11 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
     measureSpan,
     get contentOffsetCols() {
       const program = getActiveProgram()
-      return program && !program.fullscreen ? CONTENT_COLS : 0
+      return program && !program.fullscreen ? getLayout(true).contentOffsetCols : 0
+    },
+    get contentOffsetRows() {
+      const program = getActiveProgram()
+      return program && !program.fullscreen ? getLayout(true).contentOffsetRows : 0
     },
   }
   const ctx = createAppContext()
@@ -99,6 +103,10 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
   const listeners = new Set<() => void>()
   let screen: ProgramOutput = { kind: 'text', lines: [] }
   let screenKey = ''
+
+  function getLayout(active = false): ReturnType<typeof resolveLauncherLayout> {
+    return resolveLauncherLayout(state.viewportCols, state.viewportRows, active)
+  }
 
   loadPersistedSettings()
   renderScreen()
@@ -140,16 +148,24 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
     return {
       terminal,
       programs: registry.list,
-      // Запущенная игра занимает правую область: слева остаётся панель вкладок.
+      get compact() {
+        return getLayout(false).compact
+      },
+      // Запущенная игра занимает контентную область: на десктопе справа от панели,
+      // в компактном режиме — под верхней полосой.
       get contentOffsetCols() {
         const program = getActiveProgram()
-        return program && !program.fullscreen ? CONTENT_COLS : 0
+        return program && !program.fullscreen ? getLayout(true).contentOffsetCols : 0
+      },
+      get contentOffsetRows() {
+        const program = getActiveProgram()
+        return program && !program.fullscreen ? getLayout(true).contentOffsetRows : 0
       },
       get viewportCols() {
-        return Math.max(52, state.viewportCols - ctx.contentOffsetCols)
+        return Math.max(1, state.viewportCols - ctx.contentOffsetCols)
       },
       get viewportRows() {
-        return state.viewportRows
+        return Math.max(1, state.viewportRows - ctx.contentOffsetRows)
       },
       get charAspect() {
         return state.charAspect
@@ -204,15 +220,26 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       return
     }
 
-    // Слева панель вкладок, справа вывод игры построчно.
     const bodyRows: readonly Row[] =
       output.kind === 'grid' ? output.rows : output.kind === 'text' ? textToRows(output.lines) : []
+    const layout = getLayout(true)
+    const touchAction = output.kind === 'grid' ? output.touchAction : undefined
+
+    if (layout.compact) {
+      // В компактном режиме верхняя полоса занимает первые строки, вывод игры идёт ниже.
+      const chrome = launcher.renderCompactChrome(ctx)
+      const next: GridScreen = { kind: 'grid', rows: [...chrome, ...bodyRows], touchAction }
+      publish(next)
+      return
+    }
+
+    // Слева панель вкладок, справа вывод игры построчно.
     const side = launcher.renderSidebar(ctx)
     const rows: Row[] = side.map((row, index) => {
       const bodyRow = bodyRows[index]
       return bodyRow ? concatRows(row, bodyRow) : row
     })
-    const next: GridScreen = { kind: 'grid', rows }
+    const next: GridScreen = { kind: 'grid', rows, touchAction }
     publish(next)
   }
 
@@ -237,10 +264,12 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
     }
 
     if (!activeProgram.fullscreen && event.button === 0) {
-      const tab = launcher.hitSidebar(ctx, withTerminalTarget(event))
-      if (tab >= 0) {
+      const chromeHit = launcher.hitChrome(ctx, withTerminalTarget(event))
+      if (chromeHit) {
         ctx.leaveProgram()
-        launcher.openTab(ctx, tab)
+        if (chromeHit.kind === 'tab') {
+          launcher.openTab(ctx, chromeHit.index)
+        }
         ctx.setCursor('default')
         renderScreen()
         return
@@ -267,7 +296,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       return
     }
 
-    if (!activeProgram.fullscreen && launcher.hitSidebar(ctx, withTerminalTarget(event)) >= 0) {
+    if (!activeProgram.fullscreen && launcher.hitChrome(ctx, withTerminalTarget(event))) {
       ctx.setCursor('pointer')
       return
     }
@@ -278,7 +307,12 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
 
   function onPointerUp(event: PointerEvent): void {
     const activeProgram = getActiveProgram()
-    if (!activeProgram || typeof activeProgram.onPointerUp !== 'function') {
+    if (!activeProgram) {
+      launcher.onPointerUp(ctx, withTerminalTarget(event))
+      renderScreen()
+      return
+    }
+    if (typeof activeProgram.onPointerUp !== 'function') {
       return
     }
 
@@ -315,25 +349,33 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
   // Область, на которую опираются игры (дуга вращения): при запущенной игре это правая часть терминала.
   function getTargetRect(): RectLike {
     const rect = terminal.getBoundingClientRect()
-    const offset = (measure.measureSpan?.getBoundingClientRect().width ?? 0) * ctx.contentOffsetCols
+    const charWidth = measure.measureSpan?.getBoundingClientRect().width ?? 0
+    const charHeight = measure.measureSpan?.getBoundingClientRect().height ?? 0
+    const offsetX = charWidth * ctx.contentOffsetCols
+    const offsetY = charHeight * ctx.contentOffsetRows
     return {
-      left: rect.left + offset,
-      top: rect.top,
-      width: rect.width - offset,
-      height: rect.height,
+      left: rect.left + offsetX,
+      top: rect.top + offsetY,
+      width: rect.width - offsetX,
+      height: rect.height - offsetY,
       right: rect.right,
       bottom: rect.bottom,
     }
   }
 
   function withTerminalTarget(event: PointerEvent | WheelEvent | MouseEvent): MainPointerEvent {
-    const target = ctx.contentOffsetCols ? { getBoundingClientRect: getTargetRect } : terminal
+    const target =
+      ctx.contentOffsetCols || ctx.contentOffsetRows
+        ? { getBoundingClientRect: getTargetRect }
+        : terminal
     return {
       button: event.button,
       clientX: event.clientX,
       clientY: event.clientY,
       currentTarget: target,
       deltaY: 'deltaY' in event ? event.deltaY : 0,
+      pointerId: 'pointerId' in event ? event.pointerId : undefined,
+      pointerType: 'pointerType' in event ? event.pointerType : undefined,
       preventDefault() {
         event.preventDefault()
       },

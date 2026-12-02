@@ -10,7 +10,9 @@ function createContext(): AppContext {
   return {
     terminal: {} as HTMLPreElement,
     programs: [],
+    compact: false,
     contentOffsetCols: 0,
+    contentOffsetRows: 0,
     viewportCols: 120,
     viewportRows: 44,
     charAspect: 0.5,

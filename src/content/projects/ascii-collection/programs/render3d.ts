@@ -8,6 +8,7 @@ import {
   SLIDER_EMPTY,
   SLIDER_FILL,
   buildHintTable,
+  buildHintText,
   buildRows,
   buildTable,
   centerText,
@@ -867,13 +868,15 @@ function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
   const hot = state.menuHover >= 0 ? state.menuHover : state.menuKbd ? state.menuIndex : -1
 
   // По таблице из одного столбца на каждую группу фигур; выбранная строка инвертируется.
-  // Таблицы групп стоят рядом по горизонтали.
+  // На десктопе таблицы групп стоят рядом, в компактном режиме — друг под другом.
   const GROUP_GAP = 4
-  const tables: { lines: string[]; width: number }[] = []
-  const tableMarks: Mark[] = []
-  const tableHits: { row: number; from: number; to: number; action: number }[] = []
+  const tables: {
+    lines: string[]
+    width: number
+    hits: { row: number; from: number; to: number; action: number }[]
+    marks: Mark[]
+  }[] = []
   let offset = 0
-  let x = 0
   RENDER_CATEGORIES.forEach((category) => {
     const group = figures.filter((figure) => figure.category === category.id)
     const table = buildTable(
@@ -882,23 +885,52 @@ function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
       group.map((figure) => [figure.label]),
     )
     const width = table[0]?.length ?? 0
-    group.forEach((figure, i) => {
-      tableHits.push({ row: 3 + i, from: x + 1, to: x + width - 1, action: offset + i })
-    })
+    const hits = group.map((_figure, i) => ({
+      row: 3 + i,
+      from: 1,
+      to: width - 1,
+      action: offset + i,
+    }))
+    const marks: Mark[] = []
     if (hot >= offset && hot < offset + group.length) {
-      tableMarks.push({ row: 3 + hot - offset, from: x + 1, to: x + width - 1, cls: 'hl' })
+      marks.push({ row: 3 + hot - offset, from: 1, to: width - 1, cls: 'hl' })
     }
-    tables.push({ lines: table, width })
+    tables.push({ lines: table, width, hits, marks })
     offset += group.length
-    x += width + GROUP_GAP
   })
-  const height = Math.max(...tables.map((table) => table.lines.length))
-  const rowsOfTables = Array.from({ length: height }, (_item, row) =>
-    tables
-      .map((table) => (table.lines[row] || '').padEnd(table.width))
-      .join(' '.repeat(GROUP_GAP))
-      .trimEnd(),
-  )
+  let rowsOfTables: string[]
+  const tableMarks: Mark[] = []
+  const tableHits: { row: number; from: number; to: number; action: number }[] = []
+  if (ctx.compact) {
+    rowsOfTables = []
+    let y = 0
+    tables.forEach((table, index) => {
+      if (index > 0) {
+        rowsOfTables.push('')
+        y += 1
+      }
+      rowsOfTables.push(...table.lines)
+      table.hits.forEach((hit) => tableHits.push({ ...hit, row: hit.row + y }))
+      table.marks.forEach((mark) => tableMarks.push({ ...mark, row: mark.row + y }))
+      y += table.lines.length
+    })
+  } else {
+    const height = Math.max(...tables.map((table) => table.lines.length))
+    rowsOfTables = Array.from({ length: height }, (_item, row) =>
+      tables
+        .map((table) => (table.lines[row] || '').padEnd(table.width))
+        .join(' '.repeat(GROUP_GAP))
+        .trimEnd(),
+    )
+    let x = 0
+    tables.forEach((table) => {
+      table.hits.forEach((hit) => tableHits.push({ ...hit, from: hit.from + x, to: hit.to + x }))
+      table.marks.forEach((mark) =>
+        tableMarks.push({ ...mark, from: mark.from + x, to: mark.to + x }),
+      )
+      x += table.width + GROUP_GAP
+    })
+  }
   const blocks = [
     { lines: banner },
     { lines: [''] },
@@ -907,16 +939,24 @@ function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
   blocks.push(
     { lines: [''] },
     {
-      lines: buildHintTable([
-        ['ARROWS - Select', 'LMB/ENTER - Open'],
-        ['H - Help', 'ESC - Back'],
-      ]),
+      lines: ctx.compact
+        ? buildHintText([
+            ['UP/DOWN - Select', 'TAP/ENTER - Open'],
+            ['H - Help', 'ESC - Back'],
+          ])
+        : buildHintTable([
+            ['ARROWS - Select', 'LMB/ENTER - Open'],
+            ['H - Help', 'ESC - Back'],
+          ]),
     },
   )
 
   const view = composeView(blocks)
-  const topInset = Math.max(1, Math.floor((ctx.viewportRows - view.lines.length) / 2))
-  const leftInset = Math.max(2, Math.floor((ctx.viewportCols - view.width) / 2))
+  const topInset = Math.max(
+    ctx.compact ? 0 : 1,
+    Math.floor((ctx.viewportRows - view.lines.length) / 2),
+  )
+  const leftInset = Math.max(ctx.compact ? 0 : 2, Math.floor((ctx.viewportCols - view.width) / 2))
   state.menuHits = view.hits.map((hit) => ({
     row: hit.row + topInset,
     from: hit.from + leftInset,
@@ -946,12 +986,21 @@ function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
 
 // Фигура в рамке, не на весь экран: поля по бокам, снизу таблица подсказок.
 function renderRenderView(state: Render3DState, ctx: AppContext): string {
-  const hints = buildHintTable([
-    ['LMB - Rotate', 'RMB - Pan', 'WHEEL - Zoom'],
-    ['S - Settings', 'H - Help', 'ESC - Back'],
-  ])
-  const outerWidth = Math.max(46, ctx.viewportCols - 8)
-  const outerHeight = Math.max(14, ctx.viewportRows - 2 - hints.length - 1)
+  const hints = ctx.compact
+    ? buildHintText([
+        ['LMB - Rotate', 'S - Settings'],
+        ['H - Help', 'ESC - Back'],
+      ])
+    : buildHintTable([
+        ['LMB - Rotate', 'RMB - Pan', 'WHEEL - Zoom'],
+        ['S - Settings', 'H - Help', 'ESC - Back'],
+      ])
+  const outerWidth = ctx.compact
+    ? Math.max(24, Math.min(46, ctx.viewportCols - 2))
+    : Math.max(46, ctx.viewportCols - 8)
+  const outerHeight = ctx.compact
+    ? Math.max(8, ctx.viewportRows - 1 - hints.length - 1)
+    : Math.max(14, ctx.viewportRows - 2 - hints.length - 1)
   state.renderCols = outerWidth - 2
   state.renderRows = outerHeight - 2
   state.charAspect = ctx.charAspect

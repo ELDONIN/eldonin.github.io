@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createLauncher } from './launcher'
+import { createLauncher, resolveLauncherLayout } from './launcher'
+import { createSettings } from './settings'
+import type { AppContext } from './types'
 
 describe('launcher: сохранение вкладки', () => {
   it('по умолчанию вкладка не выбрана', () => {
@@ -23,5 +25,110 @@ describe('launcher: сохранение вкладки', () => {
     launcher.restore({ tab: 1 })
     launcher.reset()
     expect(launcher.serialize()).toEqual({ tab: null })
+  })
+})
+describe('launcher: раскладка', () => {
+  it('на десктопе сохраняет прежнюю панель и контент', () => {
+    const layout = resolveLauncherLayout(120, 44)
+    expect(layout.compact).toBe(false)
+    expect(layout.contentX).toBe(46)
+    expect(layout.contentOffsetCols).toBe(46)
+    expect(layout.contentOffsetRows).toBe(0)
+    expect(layout.contentWidth).toBe(72)
+    expect(layout.tabs).toHaveLength(4)
+    expect(layout.tabs[0]).toMatchObject({ row: 12, col: 0, width: 44, height: 5 })
+  })
+
+  it('на телефоне включает верхнюю полосу и вкладки влезают по ширине', () => {
+    const layout = resolveLauncherLayout(48, 45)
+    expect(layout.compact).toBe(true)
+    expect(layout.contentX).toBe(1)
+    expect(layout.contentWidth).toBe(46)
+    expect(layout.contentOffsetRows).toBe(4)
+    expect(layout.tabs).toHaveLength(4)
+    for (const tab of layout.tabs) {
+      expect(tab.height).toBe(3)
+      expect(tab.col).toBeGreaterThanOrEqual(0)
+      expect(tab.col + tab.width).toBeLessThanOrEqual(48)
+    }
+  })
+
+  it('на узком экране использует короткие подписи и не выходит за границы', () => {
+    const layout = resolveLauncherLayout(32, 45)
+    expect(layout.compact).toBe(true)
+    expect(layout.tabs.every((tab) => tab.col + tab.width <= 32)).toBe(true)
+  })
+
+  it('в игре оставляет место под кнопку MENU', () => {
+    const layout = resolveLauncherLayout(48, 45, true)
+    expect(layout.menuRect).toMatchObject({ row: 1, col: 0, height: 3 })
+    expect(layout.tabs[0]?.col).toBeGreaterThanOrEqual(9)
+    const last = layout.tabs[3]
+    expect(last).toBeDefined()
+    if (last) {
+      expect(last.col + last.width).toBeLessThanOrEqual(48)
+    }
+  })
+})
+
+function compactContext(): AppContext {
+  return {
+    terminal: {} as HTMLElement,
+    programs: [],
+    compact: true,
+    contentOffsetCols: 0,
+    contentOffsetRows: 0,
+    viewportCols: 48,
+    viewportRows: 45,
+    charAspect: 0.5,
+    measureSpan: null,
+    setActiveProgram() {},
+    openProgram() {},
+    leaveProgram() {},
+    returnToMenu() {},
+    resetData() {},
+    persistProgramState() {},
+    persistUiState() {},
+    persistConsoleSettings() {},
+    getConsoleColors: () => ({ text: '#ffffff', background: '#000000' }),
+    applyConsoleColors() {},
+    setCursor() {},
+  }
+}
+
+describe('launcher: compact render', () => {
+  it('рисует верхнюю полосу и не выходит за ширину терминала', () => {
+    const launcher = createLauncher()
+    launcher.restore({ tab: 0 })
+    const screen = launcher.render(compactContext(), createSettings())
+    const lines = screen.rows.map((row) => row.segments.map((segment) => segment.text).join(''))
+    expect(lines).toHaveLength(45)
+    expect(lines[0]).toContain('ASCII COLLECTION')
+    expect(lines[2]).toContain('ARTS')
+    expect(lines.every((line) => Array.from(line).length <= 48)).toBe(true)
+    expect(screen.touchAction).toBe('none')
+  })
+
+  it('рисует все вкладки в компактном режиме без ошибок', () => {
+    const launcher = createLauncher()
+    const settings = createSettings()
+    for (let tab = 0; tab < 4; tab += 1) {
+      launcher.restore({ tab })
+      const screen = launcher.render(compactContext(), settings)
+      expect(screen.rows.length).toBe(45)
+    }
+  })
+
+  it('рисует верхнюю полосу активной программы', () => {
+    const launcher = createLauncher()
+    const screen = launcher.renderCompactChrome({
+      ...compactContext(),
+      viewportRows: 41,
+      contentOffsetRows: 4,
+    })
+    const lines = screen.map((row) => row.segments.map((segment) => segment.text).join(''))
+    expect(lines).toHaveLength(4)
+    expect(lines[2]).toContain('< MENU')
+    expect(lines[2]).toContain('GAMES')
   })
 })

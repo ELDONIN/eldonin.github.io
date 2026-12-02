@@ -43,6 +43,7 @@ export interface TerminalMeasure {
   terminal: HTMLElement
   measureSpan: HTMLElement | null
   contentOffsetCols: number
+  contentOffsetRows?: number
 }
 
 export interface RectLike {
@@ -59,6 +60,8 @@ export interface PointerEventLike {
   clientX: number
   clientY: number
   deltaY?: number
+  pointerId?: number
+  pointerType?: string
   currentTarget?: { getBoundingClientRect(): RectLike }
   target?: { getBoundingClientRect(): RectLike }
   preventDefault(): void
@@ -157,6 +160,8 @@ export interface GridScreen {
   kind: 'grid'
   rows: readonly Row[]
   layers?: readonly GridLayer[]
+  /** Сенсорный жест: none нужен областям, которые сами обрабатывают свайп. */
+  touchAction?: 'none' | 'pan-y'
 }
 
 export interface TextScreen {
@@ -171,6 +176,9 @@ export interface ArtScreen {
   topRows: number
   leftCols: number
   footer: readonly string[]
+  touchAction?: 'none' | 'pan-y'
+  /** Видимая зона выхода в меню; координаты в клетках терминала. */
+  back?: { label: string; cols: number; rows: number }
 }
 
 export type ProgramOutput = GridScreen | TextScreen | ArtScreen
@@ -199,7 +207,9 @@ export interface Program<State = object> {
 export interface AppContext {
   terminal: HTMLElement
   programs: readonly Program[]
+  readonly compact: boolean
   readonly contentOffsetCols: number
+  readonly contentOffsetRows: number
   readonly viewportCols: number
   readonly viewportRows: number
   readonly charAspect: number

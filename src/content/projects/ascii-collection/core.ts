@@ -156,10 +156,11 @@ export function getTerminalCell(
   const charRect = ctx.measureSpan.getBoundingClientRect()
   const charWidth = Math.max(1, charRect.width)
   const charHeight = Math.max(1, charRect.height)
+  const rowOffset = raw ? 0 : (ctx.contentOffsetRows ?? 0)
   return {
     col:
       Math.floor((clientX - rect.left - paddingX) / charWidth) - (raw ? 0 : ctx.contentOffsetCols),
-    row: Math.floor((clientY - rect.top - paddingY) / charHeight),
+    row: Math.floor((clientY - rect.top - paddingY) / charHeight) - rowOffset,
   }
 }
 

@@ -60,9 +60,19 @@ describe('settings: карточки разделов', () => {
     settings.onKeyDown(ctx, key('ArrowDown'))
     settings.onKeyDown(ctx, key('Enter'))
 
-    const text = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 }).lines.join('\n')
-    expect(text).toContain('Reset all data?')
+    const view = settings.renderInline(ctx, { maxRows: 20, maxWidth: 80 })
+    const text = view.lines.join('\n')
+    expect(text).toContain('Reset data?')
     expect(text).toContain('Settings and saved progress will be deleted.')
+    expect(text.indexOf('Reset data?')).toBeLessThan(
+      text.indexOf('Settings and saved progress will be deleted.'),
+    )
+    expect(text).toContain('┌')
+    expect(text).toContain('┐')
+    expect(text).not.toContain('╔')
+    const confirmHits = view.hits.filter((hit) => hit.action.kind === 'confirm')
+    expect(confirmHits).toHaveLength(6)
+    expect(new Set(confirmHits.map((hit) => hit.row)).size).toBe(3)
     expect(text).not.toContain('Current colors')
     expect(text).not.toContain('My combinations')
     expect(text).not.toContain('Game of Life')

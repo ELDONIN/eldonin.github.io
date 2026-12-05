@@ -13,6 +13,12 @@ import styles from './index.module.css'
 
 const EMPTY_SCREEN: ProgramOutput = { kind: 'text', lines: [] }
 const NOOP_SUBSCRIBE = (): (() => void) => () => {}
+// Пиксельные курсоры живут в CSS-переменных .root; фолбэк — обычный системный курсор.
+const CURSOR_STYLES = {
+  default: 'var(--ascii-cursor-default, default)',
+  pointer: 'var(--ascii-cursor-pointer, pointer)',
+} as const
+const CURSOR_WAIT = 'var(--ascii-cursor-wait, wait)'
 
 function loadFont(): Promise<void> {
   // Пиксельный шрифт 8x16 определяет размер знакоместа; пока он не загружен,
@@ -165,6 +171,8 @@ export default function Project() {
       : screen.kind === 'grid'
         ? screen.touchAction
         : undefined
+  // Пока грузится VGA-шрифт, показываем классические песочные часы.
+  const cursorStyle = fontReady ? CURSOR_STYLES[cursor] : CURSOR_WAIT
 
   return (
     <div className={styles.root} ref={rootRef}>
@@ -176,7 +184,7 @@ export default function Project() {
           role="application"
           aria-label="ASCII Collection"
           aria-describedby={hintId}
-          style={{ cursor, touchAction }}
+          style={{ cursor: cursorStyle, touchAction }}
         >
           <TerminalView screen={screen} />
         </div>

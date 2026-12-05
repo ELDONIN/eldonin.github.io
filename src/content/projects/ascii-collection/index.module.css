@@ -9,6 +9,15 @@
 .root {
   --bg: #006a74;
   --text: #f8f3c9;
+  --ascii-cursor-default:
+    url('/projects/ascii-collection/cursor-default.svg') 9 6,
+    url('/projects/ascii-collection/cursor-default.png') 9 6, default;
+  --ascii-cursor-pointer:
+    url('/projects/ascii-collection/cursor-pointer.svg') 12 5,
+    url('/projects/ascii-collection/cursor-pointer.png') 12 5, pointer;
+  --ascii-cursor-wait:
+    url('/projects/ascii-collection/cursor-wait.svg') 15 16,
+    url('/projects/ascii-collection/cursor-wait.png') 15 16, wait;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -50,7 +59,7 @@
   font-synthesis: none;
   -webkit-font-smoothing: none;
   text-rendering: optimizeSpeed;
-  cursor: default;
+  cursor: var(--ascii-cursor-default);
 }
 
 .termRow {

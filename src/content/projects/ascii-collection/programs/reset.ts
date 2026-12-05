@@ -1,4 +1,4 @@
-import { buildHintText, composeView } from '../core'
+import { BOX_SINGLE, buildHintText, composeView } from '../core'
 import type {
   AppContext,
   Hit,
@@ -13,6 +13,11 @@ import type {
 // Панель "Reset data": сразу показывает подтверждение удаления всех данных.
 const YES = 0
 const NO = 1
+const BUTTON_LABEL_WIDTH = 3
+const BUTTON_INNER_WIDTH = BUTTON_LABEL_WIDTH + 4
+const BUTTON_WIDTH = BUTTON_INNER_WIDTH + 2
+const BUTTON_GAP = 3
+const BUTTON_ROWS = 3
 
 interface ResetState {
   button: number
@@ -43,32 +48,53 @@ function render(ps: ResetState, _ctx: AppContext, view: PanelView): PanelResult 
   return renderConfirm(ps, view)
 }
 
+function buttonBox(label: string): string[] {
+  const text = `  ${label.padEnd(BUTTON_LABEL_WIDTH)}  `
+  return [
+    `${BOX_SINGLE.tl}${BOX_SINGLE.h.repeat(BUTTON_INNER_WIDTH)}${BOX_SINGLE.tr}`,
+    `${BOX_SINGLE.v}${text}${BOX_SINGLE.v}`,
+    `${BOX_SINGLE.bl}${BOX_SINGLE.h.repeat(BUTTON_INNER_WIDTH)}${BOX_SINGLE.br}`,
+  ]
+}
+
 function renderConfirm(ps: ResetState, view: PanelView): PanelResult {
-  const labels = ['[ Yes ]', '[ No ]']
-  const line = labels.join('   ')
+  const yesBox = buttonBox('Yes')
+  const noBox = buttonBox('No')
+  const gap = ' '.repeat(BUTTON_GAP)
+  const buttonLines = yesBox.map((line, index) => `${line}${gap}${noBox[index] ?? ''}`)
+
   const marks: Mark[] = []
   const hits: Hit<HitAction>[] = []
-  let from = 0
-  labels.forEach((label, index) => {
-    hits.push({
-      row: 0,
-      from,
-      to: from + label.length,
-      action: { kind: 'confirm', item: index },
-    })
-    const hot = view.hover && view.hover.kind === 'confirm' ? view.hover.item : ps.button
-    if (hot === index) {
-      marks.push({ row: 0, from, to: from + label.length, cls: 'hl' })
+  const buttons = [
+    { index: YES, start: 0 },
+    { index: NO, start: BUTTON_WIDTH + BUTTON_GAP },
+  ]
+  const hot = view.hover && view.hover.kind === 'confirm' ? view.hover.item : ps.button
+
+  buttons.forEach((button) => {
+    for (let row = 0; row < BUTTON_ROWS; row += 1) {
+      hits.push({
+        row,
+        from: button.start,
+        to: button.start + BUTTON_WIDTH,
+        action: { kind: 'confirm', item: button.index },
+      })
+      if (hot === button.index) {
+        marks.push({
+          row,
+          from: button.start,
+          to: button.start + BUTTON_WIDTH,
+          cls: 'hl',
+        })
+      }
     }
-    from += label.length + 3
   })
 
   const result: PanelResult = composeView<HitAction>([
-    { lines: ['Reset all data?'] },
-    { lines: [''] },
-    { lines: [line], marks, hits },
-    { lines: [''] },
+    { lines: ['Reset data?'] },
     { lines: ['Settings and saved progress will be deleted.'] },
+    { lines: [''] },
+    { lines: buttonLines, marks, hits },
   ])
   result.hint = buildHintText([['Y - Yes', 'N - No', 'ESC - Cancel']])
   return result

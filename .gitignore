@@ -22,6 +22,10 @@ Thumbs.db
 *.part
 *.cache
 
+# Кеши Python-скриптов из tools/
+__pycache__/
+*.pyc
+
 # Файлы агентов
 .codex
 .agents

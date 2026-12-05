@@ -17,6 +17,7 @@
     "node": ">=26"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "hast-util-to-jsx-runtime": "^2.3.7",
     "image-size": "^2.1.0",
     "katex": "^0.19.1",

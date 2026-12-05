@@ -95,7 +95,7 @@ describe('границы слоёв', () => {
 })
 
 /** Сторонние npm-пакеты, разрешённые проектам и виджетам (docs/ARCHITECTURE.md). */
-const ALLOWED_PACKAGES = new Set(['leaflet', 'react', 'react-dom'])
+const ALLOWED_PACKAGES = new Set(['@jsquash/webp', 'leaflet', 'react', 'react-dom'])
 
 function packageNameOf(spec: string): string {
   const parts = spec.split('/')

@@ -1,0 +1,405 @@
+/* Проект Playground: только токены сайта, один брейкпоинт 48rem. */
+
+.root {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  contain: paint;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+
+.rootDrag {
+  outline: 2px dashed var(--accent);
+  outline-offset: calc(-1 * var(--space-1));
+}
+
+/* --- Сцена --- */
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  background: var(--surface-deep);
+}
+
+.canvasWrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.canvasZoom {
+  cursor: grab;
+}
+
+.canvasDragging {
+  cursor: grabbing;
+}
+
+.viewControls {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.viewButton {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.viewButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stageNote {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  pointer-events: none;
+}
+
+.dropHint {
+  position: absolute;
+  inset: var(--space-2);
+  display: grid;
+  place-items: center;
+  margin: 0;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  color: var(--fg);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+/* --- Панель --- */
+
+.panel {
+  flex: 0 0 21rem;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.tab {
+  flex: 1 1 0;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.tabActive {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+/* --- Источник --- */
+
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.sample {
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.sampleActive {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+.fileButton {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--fg);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.fileInput {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.sourceMeta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* --- Контролы --- */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 3.75rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fieldLabel {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.range {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.fieldValue {
+  color: var(--fg);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.select {
+  width: 100%;
+  min-height: 2rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.75rem;
+  color: var(--fg);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--accent);
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+/* --- Экспорт и статус --- */
+
+.export {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.exportButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.primary,
+.secondary {
+  min-height: 2.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.primary {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+}
+
+.secondary {
+  background: var(--code-bg);
+  color: var(--fg);
+}
+
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.status {
+  min-height: 1rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.error {
+  margin: 0;
+  color: var(--callout-danger);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+/* --- Интерактивность --- */
+
+.tab:focus-visible,
+.sample:focus-visible,
+.fileButton:focus-within,
+.select:focus-visible,
+.range:focus-visible,
+.check input:focus-visible,
+.primary:focus-visible,
+.secondary:focus-visible,
+.viewButton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .tab:hover,
+  .sample:hover {
+    color: var(--fg);
+    border-color: color-mix(in srgb, var(--fg) 45%, transparent);
+  }
+
+  .fileButton:hover,
+  .secondary:hover:enabled {
+    border-color: color-mix(in srgb, var(--fg) 45%, transparent);
+  }
+
+  .primary:hover:enabled {
+    background: color-mix(in srgb, var(--fg) 85%, var(--bg));
+  }
+
+  .viewButton:hover:enabled {
+    border-color: color-mix(in srgb, var(--fg) 45%, transparent);
+  }
+}
+
+/* breakpoint: 48rem, см. docs/IMPLEMENTATION.md § Вёрстка */
+@media (max-width: 48rem) {
+  .root {
+    flex-direction: column;
+  }
+
+  .stage {
+    flex: 1 1 45%;
+    min-height: 9rem;
+  }
+
+  .panel {
+    flex: 1 1 55%;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media print {
+  .panel {
+    display: none;
+  }
+}

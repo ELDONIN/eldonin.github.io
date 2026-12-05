@@ -483,6 +483,7 @@ export function createSketch(
   initializeMesh()
   initializeSimulationResources()
   bindEvents()
+  syncCursor()
   resetSimulation()
   render()
 
@@ -1403,6 +1404,7 @@ export function createSketch(
         if (!state.pinch) startPinch()
         state.dragging = true
         canvas.setPointerCapture(event.pointerId)
+        syncCursor()
         return
       }
     }
@@ -1426,6 +1428,7 @@ export function createSketch(
     }
     state.dragging = true
     canvas.setPointerCapture(event.pointerId)
+    syncCursor()
   }
 
   function handlePointerMove(event: PointerEvent): void {
@@ -1459,11 +1462,17 @@ export function createSketch(
     state.lastArcballVector = currentArcballVector
   }
 
+  // Курсор подсказывает, что сцену можно тянуть: grab в покое, grabbing в жесте.
+  function syncCursor(): void {
+    canvas.style.cursor = state.dragging ? 'grabbing' : 'grab'
+  }
+
   function resetDraggingState(): void {
     state.dragging = false
     state.dragMode = null
     state.pinch = null
     state.activePointers.clear()
+    syncCursor()
   }
 
   function stopDragging(event: PointerEvent): void {
@@ -1566,6 +1575,7 @@ export function createSketch(
     },
     dispose() {
       resetDraggingState()
+      canvas.style.cursor = ''
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerup', onPointerUp)

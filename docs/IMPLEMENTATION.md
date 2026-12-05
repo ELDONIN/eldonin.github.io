@@ -17,6 +17,7 @@
 | Код               | `shiki` (на сервере при сборке)                                                                                                                           |
 | Диаграммы         | `mermaid` (клиент, лениво)                                                                                                                                |
 | Карты             | `leaflet` (клиент, лениво)                                                                                                                                |
+| WebP-экспорт      | `@jsquash/webp` (libwebp wasm, lossless, ленивый импорт)                                                                                                  |
 | Тесты             | Vitest                                                                                                                                                    |
 | Линт/формат       | ESLint + `typescript-eslint` (`strict-type-checked`), Prettier                                                                                            |
 | Валидация         | `zod` (devDependency)                                                                                                                                     |
@@ -55,6 +56,7 @@ const nextConfig: NextConfig = {
 - `SITE_YEAR` читает `NEXT_PUBLIC_BUILD_YEAR` через точку — только такая запись подставляется Next.js.
 - `SITE_URL` читает `NEXT_PUBLIC_SITE_URL` (хвостовые слеши срезаются), фолбэк — `https://eldonin.github.io`. Пример — в `.env.example`.
 - Правило `asset/source` нужно для `import text from './arts/foo.txt?raw'` в ASCII-коллекции.
+- Правило `asset/resource` для `.wasm` эмитит lossless-энкодер `@jsquash/webp` в `out/_next/static/media`; файл грузится только при первом экспорте, копия в `public/` не нужна.
 - Запрещено в `next.config`: `redirects()`, `rewrites()`, `headers()`, `basePath`, `assetPrefix`.
 - Запрещено в коде: серверные функции, `cookies()`, `headers()`, middleware, ISR, динамические route handlers. Допустимы статические metadata routes с `dynamic = 'force-static'` (sitemap, robots).
 
@@ -138,6 +140,7 @@ remarkParse
 - Legacy-политика: в Playground и статью попадает только React-версия; iframe не используется. Промежуточный vanilla-этап — локально, вне коммита.
 - Тяжёлые проекты грузятся через `next/dynamic` (`ssr: false`) и `PaneLoader`; SPoC дополнительно грузит v86/образ параллельно.
 - Глобальные клавиши идут через арбитр `shared/lib/host/keys` (`claimGlobalKeys`, `useGlobalKeys`): один `keydown`-слушатель на страницу и один активный владелец (ADR 0011). `spoc-emulator` принимает клавиши только при фокусе внутри экрана.
+- `image-processor` — статичная обработка изображения: собственный canvas с зумом/панорамой перерисовывается по состоянию (без rAF), чистая логика в `lib/`, lossless WebP через ленивый wasm-энкодер; сохранение — File System Access API с fallback на `download`.
 
 ## 10. SEO
 
@@ -192,4 +195,5 @@ remarkParse
 - Главный вклад — общий клиентский чанк `9457` (116 КБ gzip), который подгружается на страницах-деталях и в `/playground/`; следующий по размеру — 54 КБ и 47 КБ.
 - Цели из [REQUIREMENTS §9](REQUIREMENTS.md): начальный JS ≤ ~200 КБ gzip, LCP ≤ 2,5 с на среднем мобильном, CLS ≈ 0. Расхождение по JS зафиксировано, оптимизация — отдельная задача.
 - Тяжёлый проект: SPoC догружает по требованию `libv86.js` 352 КБ, `v86.wasm` 1,8 МБ, `nasa-spoc.img` 1,5 МБ, BIOS 164 КБ и фото 128 КБ — около 3,9 МБ, к начальному JS не относится.
+- `image-processor` догружает wasm-энкодер WebP (281 КБ без SIMD, 346 КБ SIMD) только при первом экспорте; к начальному JS это не относится.
 - Перезамеряйте перед крупными релизами: `du`/`gzip` по `out/_next/static` или Lighthouse в браузере; автоматического CI-бюджета нет (REQUIREMENTS §9).

@@ -8,16 +8,17 @@ import { useVisible } from '@/shared/lib/host/useVisible'
 import { VisuallyHidden } from '@/shared/ui/VisuallyHidden/VisuallyHidden'
 import { createAsciiEngine, type AsciiEngine } from './engine'
 import { TerminalView } from './ui/TerminalView'
-import type { ProgramOutput } from './types'
+import type { CursorKind, ProgramOutput } from './types'
 import styles from './index.module.css'
 
 const EMPTY_SCREEN: ProgramOutput = { kind: 'text', lines: [] }
 const NOOP_SUBSCRIBE = (): (() => void) => () => {}
 // Пиксельные курсоры живут в CSS-переменных .root; фолбэк — обычный системный курсор.
-const CURSOR_STYLES = {
+const CURSOR_STYLES: Record<CursorKind, string> = {
   default: 'var(--ascii-cursor-default, default)',
   pointer: 'var(--ascii-cursor-pointer, pointer)',
-} as const
+  grab: 'var(--ascii-cursor-grab, grab)',
+}
 const CURSOR_WAIT = 'var(--ascii-cursor-wait, wait)'
 
 function loadFont(): Promise<void> {
@@ -39,10 +40,11 @@ export default function Project() {
   const rootRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLSpanElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const { width, height } = useElementSize(terminalRef)
   const [fontReady, setFontReady] = useState(false)
   const [engine, setEngine] = useState<AsciiEngine | null>(null)
-  const [cursor, setCursor] = useState<'default' | 'pointer'>('default')
+  const [cursor, setCursor] = useState<CursorKind>('default')
   const visible = useVisible(rootRef)
 
   useEffect(() => {
@@ -66,6 +68,8 @@ export default function Project() {
       terminal,
       measureSpan,
       onCursor: setCursor,
+      // Движок не трогает DOM-инпут: файл выбирается системным диалогом по его просьбе.
+      onRequestStlFile: () => fileInputRef.current?.click(),
     })
     setEngine(next)
     return () => {
@@ -104,7 +108,8 @@ export default function Project() {
   useEffect(() => {
     if (!engine) return
     const terminal = terminalRef.current
-    if (!terminal) return
+    const root = rootRef.current
+    if (!terminal || !root) return
 
     const onPointerMove = (event: PointerEvent): void => {
       engine.pointerMove(event)
@@ -126,6 +131,15 @@ export default function Project() {
     const onContextMenu = (event: MouseEvent): void => {
       event.preventDefault()
     }
+    // Файл можно перетащить в любую точку проекта: это тот же путь, что и через диалог.
+    const onDragOver = (event: DragEvent): void => {
+      event.preventDefault()
+    }
+    const onDrop = (event: DragEvent): void => {
+      event.preventDefault()
+      const file = event.dataTransfer?.files[0]
+      if (file) void engine.importStl(file)
+    }
 
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
@@ -133,6 +147,8 @@ export default function Project() {
     terminal.addEventListener('wheel', onWheel, { passive: false })
     terminal.addEventListener('dblclick', onDoubleClick)
     terminal.addEventListener('contextmenu', onContextMenu)
+    root.addEventListener('dragover', onDragOver)
+    root.addEventListener('drop', onDrop)
     return () => {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
@@ -140,6 +156,8 @@ export default function Project() {
       terminal.removeEventListener('wheel', onWheel)
       terminal.removeEventListener('dblclick', onDoubleClick)
       terminal.removeEventListener('contextmenu', onContextMenu)
+      root.removeEventListener('dragover', onDragOver)
+      root.removeEventListener('drop', onDrop)
     }
   }, [engine])
 
@@ -189,12 +207,26 @@ export default function Project() {
           <TerminalView screen={screen} />
         </div>
       </div>
+      {/* Выбор STL: инпут скрыт, движок открывает системный диалог по запросу программы. */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".stl,model/stl"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) void engine?.importStl(file)
+          // Сброс значения: повторный выбор того же файла снова вызовет change.
+          event.target.value = ''
+        }}
+      />
       <VisuallyHidden as="p" id={hintId}>
         ASCII Collection — терминал с программами: 3D-рендер, игра «Жизнь», змейка и просмотр
         ASCII-арта. Стрелки выбирают пункт меню, Enter запускает, Esc выходит из программы. Колесо
-        мыши прокручивает экран, клик или тап открывает программу. На сенсорных экранах тап выбирает
-        пункт, свайп по артам прокручивает список, а при просмотре арта тап по половине листает, тап
-        по MENU возвращает в меню.
+        мыши прокручивает экран, клик или тап открывает программу. В Render 3D пункт STL MODEL или
+        клавиша Enter открывает выбор файла .stl, файл также можно перетащить в проект. На сенсорных
+        экранах тап выбирает пункт, свайп по артам прокручивает список, а при просмотре арта тап по
+        половине листает, тап по MENU возвращает в меню.
       </VisuallyHidden>
       <span className={styles.measure} ref={measureRef} aria-hidden="true">
         M

@@ -2,6 +2,9 @@
 
 import type { CSSProperties } from 'react'
 
+/** Доступные пиксельные курсоры проекта. */
+export type CursorKind = 'default' | 'pointer' | 'grab'
+
 export interface Mark {
   row: number
   from: number
@@ -71,6 +74,17 @@ export interface ConsoleColors {
   text: string
   background: string
 }
+
+/** Модель, которую проект получает из загруженного STL (координаты уже нормализованы). */
+export interface ImportedMesh {
+  fileName: string
+  vertices: [number, number, number][]
+  normals: [number, number, number][]
+  faces: [number, number, number][]
+  triangles: number
+}
+
+export type MeshImportResult = { ok: true; model: ImportedMesh } | { ok: false; error: string }
 
 export interface HitAction {
   kind: string
@@ -186,6 +200,8 @@ export interface Program<State = object> {
   onWheel?(state: State, ctx: AppContext, event: PointerEventLike): void
   onDoubleClick?(state: State, ctx: AppContext, event: PointerEventLike): void
   tick?(state: State, ctx: AppContext, timestamp: number, deltaSeconds: number): void
+  /** Результат загрузки STL: успех несёт модель, ошибка — текст для экрана программы. */
+  importMesh?(state: State, ctx: AppContext, result: MeshImportResult): void
   serializeState?(state: State): unknown
   restoreState?(saved: unknown, legacy: unknown): State
   wantsText?(state: State): boolean
@@ -212,6 +228,8 @@ export interface AppContext {
   persistConsoleSettings(): void
   getConsoleColors(): ConsoleColors
   applyConsoleColors(text: string, background: string): void
+  /** Просит React-хост открыть системный выбор файла для STL. */
+  requestStlFile(): void
   /** Курсор терминала: React-хост ставит style, движок не пишет в DOM. */
-  setCursor(cursor: 'default' | 'pointer'): void
+  setCursor(cursor: CursorKind): void
 }

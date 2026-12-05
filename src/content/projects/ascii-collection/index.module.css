@@ -18,6 +18,9 @@
   --ascii-cursor-wait:
     url('/projects/ascii-collection/cursor-wait.svg') 15 16,
     url('/projects/ascii-collection/cursor-wait.png') 15 16, wait;
+  --ascii-cursor-grab:
+    url('/projects/ascii-collection/cursor-grab.svg') 16 16,
+    url('/projects/ascii-collection/cursor-grab.png') 16 16, grab;
   width: 100%;
   height: 100%;
   overflow: hidden;

@@ -21,10 +21,13 @@ import {
 import type {
   AppContext,
   GridScreen,
+  ImportedMesh,
   Mark,
+  MeshImportResult,
   PointerEventLike,
   Program,
   ProgramOutput,
+  TextScreen,
 } from '../types'
 
 // ---------- 3D math ----------
@@ -35,6 +38,8 @@ export type Face = [number, number, number]
 interface Mesh {
   vertices: Vec3[]
   faces: Face[]
+  /** Нормали вершин из STL: если есть, свет интерполируется по грани (сглаживание). */
+  normals?: Vec3[]
   doubleSided?: boolean
 }
 
@@ -69,9 +74,16 @@ interface RangeSlider {
 }
 
 type FigureId =
-  'sphere' | 'torus' | 'mobius_strip' | 'cube' | 'octahedron' | 'icosahedron' | 'star_polyhedron'
+  | 'sphere'
+  | 'torus'
+  | 'mobius_strip'
+  | 'cube'
+  | 'octahedron'
+  | 'icosahedron'
+  | 'star_polyhedron'
+  | 'stl'
 
-type FigureCategory = 'polygon' | 'parametric'
+type FigureCategory = 'polygon' | 'parametric' | 'import'
 
 interface FigureDefinition {
   id: FigureId
@@ -106,6 +118,10 @@ interface Render3DState {
   lastPointerY: number
   autoRotateEnabled: boolean
   autoRotateResumeAt: number
+  /** Загруженный STL: живёт только в памяти сессии, в localStorage не пишется. */
+  model: ImportedMesh | null
+  /** Последняя ошибка импорта; показывается в меню Render3D. */
+  importError: string | null
 }
 
 interface ImplicitSurfaceOptions {
@@ -248,9 +264,10 @@ function createFigureDefinition(
 }
 
 const RENDER_CATEGORIES: readonly { id: FigureCategory; title: string }[] = [
-  // Слева полигональные, справа параметрические.
+  // Слева полигональные, в центре параметрические, справа загруженные модели.
   { id: 'polygon', title: 'Polygonal' },
   { id: 'parametric', title: 'Parametric' },
+  { id: 'import', title: 'Import' },
 ]
 
 const figureTemplates: [FigureDefinition, ...FigureDefinition[]] = [
@@ -295,6 +312,12 @@ const figureTemplates: [FigureDefinition, ...FigureDefinition[]] = [
     createRangeSlider('speed', 'speed', 0.0, 2.0, 0.1, 0.3),
     createRangeSlider('resolution', 'res', 0.2, 1.0, 0.1, 1.0),
     ...createLightingSliders(0.12),
+  ]),
+  createFigureDefinition('stl', 'STL MODEL', 'import', [
+    createRangeSlider('size', 'size', 0.5, 5.0, 0.1, 2.4),
+    createRangeSlider('speed', 'speed', 0.0, 2.0, 0.1, 0.25),
+    createRangeSlider('resolution', 'res', 0.2, 1.0, 0.1, 0.8),
+    ...createLightingSliders(0.18),
   ]),
 ]
 
@@ -579,6 +602,7 @@ export function createRender3DProgram(): Program<Render3DState> {
     onPointerUp,
     onWheel,
     onDoubleClick,
+    importMesh,
   }
 }
 
@@ -609,6 +633,8 @@ function createState(): Render3DState {
     lastPointerY: 0,
     autoRotateEnabled: true,
     autoRotateResumeAt: 0,
+    model: null,
+    importError: null,
   }
 }
 
@@ -629,6 +655,10 @@ function restoreState(savedState: unknown, legacy?: unknown): Render3DState {
     state.sliderIndex = typeof saved.sliderIndex === 'number' ? Math.floor(saved.sliderIndex) : 0
     state.settingsVisible = Boolean(saved.settingsVisible)
     state.currentFigureId = isFigureId(saved.currentFigureId) ? saved.currentFigureId : null
+    // Геометрия STL в localStorage не помещается: без модели пункт снова просит файл.
+    if (state.currentFigureId === 'stl') {
+      state.currentFigureId = null
+    }
     state.userQuat = normalizeSavedQuat(saved.userQuat)
     state.autoQuat = normalizeSavedQuat(saved.autoQuat)
     state.panX = typeof saved.panX === 'number' ? saved.panX : DEFAULT_VIEW_STATE.panX
@@ -698,6 +728,7 @@ function getHelpLines(): string[] {
         ['Wheel', 'zoom'],
         ['Double LMB', 'reset view'],
         ['S', 'open settings'],
+        ['ENTER (STL)', 'load .stl file'],
         ['H', 'this help'],
         ['ESC', 'close or go back'],
       ],
@@ -718,6 +749,7 @@ function getHelpLines(): string[] {
 function enter(state: Render3DState, ctx: AppContext): void {
   state.mode = 'menu'
   state.currentFigureId = null
+  state.importError = null
   state.helpVisible = false
   state.settingsVisible = false
   state.sliderIndex = 0
@@ -733,7 +765,7 @@ function render(state: Render3DState, ctx: AppContext): ProgramOutput {
     return renderMenuView(state, ctx)
   }
 
-  return { kind: 'text', lines: renderRenderView(state, ctx).split('\n') }
+  return renderRenderView(state, ctx)
 }
 
 function tick(
@@ -785,6 +817,7 @@ function onPointerDown(state: Render3DState, ctx: AppContext, event: PointerEven
     const target = event.currentTarget ?? event.target
     if (target) state.dragVector = projectArcballVector(event.clientX, event.clientY, target)
     pauseAutoRotate(state)
+    ctx.setCursor('grab')
     return
   }
 
@@ -794,6 +827,7 @@ function onPointerDown(state: Render3DState, ctx: AppContext, event: PointerEven
     state.lastPointerX = event.clientX
     state.lastPointerY = event.clientY
     pauseAutoRotate(state)
+    ctx.setCursor('grab')
   }
 }
 
@@ -806,6 +840,8 @@ function onPointerMove(state: Render3DState, ctx: AppContext, event: PointerEven
   }
 
   if (!state.dragging) {
+    // В покое сцена не «захвачена»: возвращаем обычную стрелку после выхода из меню.
+    ctx.setCursor('default')
     return
   }
 
@@ -833,10 +869,11 @@ function onPointerMove(state: Render3DState, ctx: AppContext, event: PointerEven
   pauseAutoRotate(state)
 }
 
-function onPointerUp(state: Render3DState): void {
+function onPointerUp(state: Render3DState, ctx: AppContext): void {
   if (state.dragging) {
     state.userInteracting = false
     scheduleAutoRotateResume(state)
+    ctx.setCursor('default')
   }
   state.dragging = null
   state.dragVector = null
@@ -933,6 +970,7 @@ function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
   }
   const blocks = [
     { lines: banner },
+    ...(state.importError ? [{ lines: [''] }, { lines: [state.importError] }] : []),
     { lines: [''] },
     { lines: rowsOfTables, marks: tableMarks, hits: tableHits },
   ]
@@ -985,15 +1023,18 @@ function renderMenuView(state: Render3DState, ctx: AppContext): GridScreen {
 }
 
 // Фигура в рамке, не на весь экран: поля по бокам, снизу таблица подсказок.
-function renderRenderView(state: Render3DState, ctx: AppContext): string {
+function renderRenderView(state: Render3DState, ctx: AppContext): TextScreen {
+  const isStl = state.currentFigureId === 'stl'
   const hints = ctx.compact
     ? buildHintText([
         ['LMB - Rotate', 'S - Settings'],
         ['H - Help', 'ESC - Back'],
+        ...(isStl ? [['ENTER - Load STL']] : []),
       ])
     : buildHintTable([
         ['LMB - Rotate', 'RMB - Pan', 'WHEEL - Zoom'],
         ['S - Settings', 'H - Help', 'ESC - Back'],
+        ...(isStl ? [['ENTER - Load STL']] : []),
       ])
   const outerWidth = ctx.compact
     ? Math.max(24, Math.min(46, ctx.viewportCols - 2))
@@ -1016,19 +1057,23 @@ function renderRenderView(state: Render3DState, ctx: AppContext): string {
 
   const border = fieldBorder(state.renderCols)
   const pad = ' '.repeat(Math.max(0, Math.floor((ctx.viewportCols - outerWidth) / 2)))
-  return [
+  const lines = [
     '',
     `${pad}${border.top}`,
     ...frame.lines.map((line) => `${pad}${border.side}${line}${border.side}`),
     `${pad}${border.bottom}`,
     '',
     ...hints.map((line) => centerText(line, ctx.viewportCols)),
-  ].join('\n')
+  ]
+  return { kind: 'text', lines }
 }
 
 function buildSettingsLines(state: Render3DState): string[] {
   const figure = getCurrentFigure(state)
   const lines: string[] = []
+  if (state.currentFigureId === 'stl' && state.model) {
+    lines.push(`${state.model.fileName} / ${String(state.model.triangles)} tris`)
+  }
   lines.push(
     `view x=${formatSigned(state.panX)} y=${formatSigned(state.panY)} zoom=${state.zoom.toFixed(2)}`,
   )
@@ -1069,6 +1114,21 @@ function renderSliderLine(state: Render3DState, slider: RangeSlider, selected: b
 function renderCurrentFigure(state: Render3DState, frame: FrameBuffer): void {
   const figureId = state.currentFigureId
   if (!figureId) return
+  if (figureId === 'stl') {
+    if (state.model) {
+      renderMesh(state, frame, {
+        vertices: state.model.vertices,
+        faces: state.model.faces,
+        normals: state.model.normals,
+        // Винтовая ориентация STL не гарантирована: грани считаем двусторонними.
+        doubleSided: true,
+      })
+    } else {
+      drawMissingModel(frame)
+    }
+    return
+  }
+
   const renderer = figureRenderers[figureId]
   if (renderer) {
     renderer(state, frame)
@@ -1079,6 +1139,15 @@ function renderCurrentFigure(state: Render3DState, frame: FrameBuffer): void {
   if (mesh) {
     renderMesh(state, frame, mesh)
   }
+}
+
+function drawMissingModel(frame: FrameBuffer): void {
+  const lines = ['NO MODEL LOADED', '', 'ENTER - CHOOSE A .STL FILE']
+  const startY = Math.max(0, Math.floor((frame.height - lines.length) / 2))
+  lines.forEach((line, index) => {
+    drawText(frame, Math.max(0, Math.floor((frame.width - line.length) / 2)), startY + index, line)
+  })
+  finalizeFrame(frame)
 }
 
 function createFrameBuffer(width: number, height: number): FrameBuffer {
@@ -1097,10 +1166,12 @@ function renderMesh(state: Render3DState, frame: FrameBuffer, mesh: Mesh): void 
   const rotation = getSceneQuaternion(state)
   const light = getLightDirection(state)
   const ambient = getAmbientLight(state)
+  const doubleSided = mesh.doubleSided === true
   const transformed = mesh.vertices.map((vertex) =>
     quatRotateVec3(rotation, scaleVec3(vertex, size)),
   )
   const screenVerts = transformed.map((vertex) => projectPoint(state, vertex))
+  const vertexNormals = mesh.normals?.map((normal) => quatRotateVec3(rotation, normal))
 
   mesh.faces.forEach((face) => {
     const a = transformed[face[0]]
@@ -1112,17 +1183,50 @@ function renderMesh(state: Render3DState, frame: FrameBuffer, mesh: Mesh): void 
     if (!a || !b || !c || !p0 || !p1 || !p2) return
     const normal = normalizeVec3(crossVec3(subVec3(b, a), subVec3(c, a)))
     const isBackFace = normal[2] >= 0
-    if (!mesh.doubleSided && isBackFace) {
+    if (!doubleSided && isBackFace) {
       return
     }
 
+    if (vertexNormals) {
+      const na = vertexNormals[face[0]]
+      const nb = vertexNormals[face[1]]
+      const nc = vertexNormals[face[2]]
+      if (na && nb && nc) {
+        // Сглаженный свет: яркость считается по нормалям вершин и интерполируется по грани.
+        rasterizeTriangle(
+          frame,
+          p0,
+          p1,
+          p2,
+          [
+            vertexBrightness(na, light, ambient, doubleSided),
+            vertexBrightness(nb, light, ambient, doubleSided),
+            vertexBrightness(nc, light, ambient, doubleSided),
+          ],
+          resolution,
+        )
+        return
+      }
+    }
+
     const lightDot = -dotVec3(normal, light)
-    const diffuse = Math.max(0, mesh.doubleSided ? Math.abs(lightDot) : lightDot)
+    const diffuse = Math.max(0, doubleSided ? Math.abs(lightDot) : lightDot)
     const brightness = clamp(ambient, 1, ambient + diffuse * (1 - ambient))
     rasterizeTriangle(frame, p0, p1, p2, brightness, resolution)
   })
 
   finalizeFrame(frame)
+}
+
+function vertexBrightness(
+  normal: Vec3,
+  light: Vec3,
+  ambient: number,
+  doubleSided: boolean,
+): number {
+  const lightDot = -dotVec3(normal, light)
+  const diffuse = Math.max(0, doubleSided ? Math.abs(lightDot) : lightDot)
+  return clamp(ambient, 1, ambient + diffuse * (1 - ambient))
 }
 
 function renderSphere(state: Render3DState, frame: FrameBuffer): void {
@@ -1343,12 +1447,15 @@ function rasterizeTriangle(
   p0: ProjectedPoint,
   p1: ProjectedPoint,
   p2: ProjectedPoint,
-  brightness: number,
+  brightness: number | readonly [number, number, number],
   resolution = 1,
 ): void {
   if (p0.depth <= 0 || p1.depth <= 0 || p2.depth <= 0) {
     return
   }
+
+  // Три значения яркости — сглаженный свет по нормалям вершин (STL), число — плоская грань.
+  const vertexShades = typeof brightness === 'number' ? null : brightness
 
   const minX = Math.max(0, Math.floor(Math.min(p0.x, p1.x, p2.x)))
   const maxX = Math.min(frame.width - 1, Math.ceil(Math.max(p0.x, p1.x, p2.x)))
@@ -1377,7 +1484,12 @@ function rasterizeTriangle(
       const b1 = w1 / area
       const b2 = w2 / area
       const depth = b0 * p0.depth + b1 * p1.depth + b2 * p2.depth
-      plotPoint(frame, x, y, depth, brightness)
+      const shade = vertexShades
+        ? b0 * vertexShades[0] + b1 * vertexShades[1] + b2 * vertexShades[2]
+        : typeof brightness === 'number'
+          ? brightness
+          : 0
+      plotPoint(frame, x, y, depth, shade)
     }
   }
 }
@@ -1666,8 +1778,16 @@ function handleRenderKeys(state: Render3DState, ctx: AppContext, event: Keyboard
     state.settingsVisible = false
     state.menuKbd = false
     state.menuHover = -1
+    ctx.setCursor('default')
     ctx.persistProgramState('render3d')
     ctx.persistUiState()
+    return
+  }
+
+  if (event.key === 'Enter' && state.currentFigureId === 'stl') {
+    // Повторная загрузка: старый файл не нужен, диалог открывается сразу.
+    state.importError = null
+    ctx.requestStlFile()
     return
   }
 
@@ -1707,6 +1827,7 @@ function leave(state: Render3DState, ctx: AppContext): void {
   state.dragging = null
   state.menuKbd = false
   state.menuHover = -1
+  ctx.setCursor('default')
   ctx.persistProgramState('render3d')
 }
 
@@ -1715,14 +1836,60 @@ function startFigure(state: Render3DState, ctx: AppContext, figureId: FigureId):
     0,
     getMenuFigures(state).findIndex((item) => item.id === figureId),
   )
+  state.importError = null
+  // У STL нет встроенной геометрии: пункт меню сразу просит файл, экран ждёт результат.
+  if (figureId === 'stl' && !state.model) {
+    ctx.requestStlFile()
+    ctx.persistProgramState('render3d')
+    return
+  }
   state.currentFigureId = figureId
   state.mode = 'render'
   state.helpVisible = false
   state.sliderIndex = 0
   state.settingsVisible = false
   resetView(state)
+  ctx.setCursor('default')
   ctx.persistProgramState('render3d')
   ctx.persistUiState()
+}
+
+/** Результат загрузки STL от движка: успех открывает фигуру, ошибка остаётся в меню. */
+function importMesh(state: Render3DState, ctx: AppContext, result: MeshImportResult): void {
+  if (!result.ok) {
+    state.importError = result.error
+    state.mode = 'menu'
+    state.currentFigureId = null
+    state.helpVisible = false
+    state.settingsVisible = false
+    state.sliderIndex = 0
+    ctx.persistProgramState('render3d')
+    return
+  }
+
+  state.importError = null
+  state.model = { ...result.model, fileName: sanitizeFileName(result.model.fileName) }
+  state.menuIndex = Math.max(
+    0,
+    getMenuFigures(state).findIndex((item) => item.id === 'stl'),
+  )
+  state.currentFigureId = 'stl'
+  state.mode = 'render'
+  state.helpVisible = false
+  state.settingsVisible = false
+  state.sliderIndex = 0
+  resetView(state)
+  ctx.setActiveProgram('render3d')
+  ctx.setCursor('default')
+  ctx.persistProgramState('render3d')
+  ctx.persistUiState()
+}
+
+/** Имя файла показывается в терминале: оставляем только безопасные для CP437 символы. */
+export function sanitizeFileName(fileName: string): string {
+  const cleaned = fileName.replace(/[^A-Za-z0-9._-]/g, '_')
+  if (cleaned.length === 0) return 'model.stl'
+  return cleaned.length > 28 ? cleaned.slice(-28) : cleaned
 }
 
 function createTextCanvas(width: number, height: number): string[] {
@@ -2008,7 +2175,8 @@ function isFigureId(value: unknown): value is FigureId {
     value === 'cube' ||
     value === 'octahedron' ||
     value === 'icosahedron' ||
-    value === 'star_polyhedron'
+    value === 'star_polyhedron' ||
+    value === 'stl'
   )
 }
 

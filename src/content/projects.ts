@@ -47,6 +47,17 @@ export const projects = [
   },
   {
     meta: {
+      slug: 'image-processor',
+      title: 'Image Processor',
+      description: 'Дизеринг, растровый полутон и ASCII из изображения — локально в браузере',
+      createDate: '2026-12-05',
+      updateDate: '2026-12-05',
+      tags: ['other'],
+    },
+    load: () => import('./projects/image-processor'),
+  },
+  {
+    meta: {
       slug: 'perfect-road',
       title: 'Perfect Road',
       description: 'Калькулятор идеальной дороги для неидеального колеса',

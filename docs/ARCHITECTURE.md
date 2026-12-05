@@ -22,7 +22,7 @@ app → content → features → shared
 - ESLint `@typescript-eslint/no-restricted-imports` — для alias-импортов `@/...`;
 - `src/architecture.test.ts` — для относительных импортов и для случаев, которые не видит ESLint.
 
-Сторонние библиотеки проектов и виджетов — npm-пакеты из allowlist (`react`, `react-dom`, `leaflet`) в `src/architecture.test.ts`. Копия библиотеки в `public/` допустима только для пропатченных или непубликуемых файлов (v86 в `spoc-emulator`).
+Сторонние библиотеки проектов и виджетов — npm-пакеты из allowlist (`react`, `react-dom`, `leaflet`, `@jsquash/webp`) в `src/architecture.test.ts`. `@jsquash/webp` — lossless-энкодер WebP на wasm: импортируется лениво и эмитится webpack как ассет, а не копируется в `public/`. Копия библиотеки в `public/` допустима только для пропатченных или непубликуемых файлов (v86 в `spoc-emulator`).
 
 Тестовые файлы (`*.test.ts`, `*.test.tsx`) исключены из проверки слоёв: тесты могут импортировать проверяемый код и читать ФС.
 

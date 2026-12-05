@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -33,24 +33,32 @@ describe('ассеты ASCII Collection', () => {
     expect(CSS).toContain('--ascii-cursor-default:')
     expect(CSS).toContain('--ascii-cursor-pointer:')
     expect(CSS).toContain('--ascii-cursor-wait:')
+    expect(CSS).toContain('--ascii-cursor-grab:')
     expect(CSS).toContain('cursor: var(--ascii-cursor-default)')
     expect(CSS).toMatch(/cursor-default\.svg'\)\s+9\s+6/)
     expect(CSS).toMatch(/cursor-pointer\.svg'\)\s+12\s+5/)
     expect(CSS).toMatch(/cursor-wait\.svg'\)\s+15\s+16/)
+    expect(CSS).toMatch(/cursor-grab\.svg'\)\s+16\s+16/)
   })
 
-  it('все курсоры набора существуют и имеют PNG 32×32', () => {
-    const names = [
-      'default',
-      'pointer',
-      'wait',
-      'help',
-      'grab',
-      'grabbing',
-      'not-allowed',
-      'progress',
-      'move',
-    ]
+  it('в папке остались только используемые курсоры', () => {
+    const files = readdirSync(path.join(PUBLIC, PROJECT))
+      .filter((file) => file.startsWith('cursor-'))
+      .sort()
+    expect(files).toEqual([
+      'cursor-default.png',
+      'cursor-default.svg',
+      'cursor-grab.png',
+      'cursor-grab.svg',
+      'cursor-pointer.png',
+      'cursor-pointer.svg',
+      'cursor-wait.png',
+      'cursor-wait.svg',
+    ])
+  })
+
+  it('все оставшиеся курсоры существуют и имеют PNG 32×32', () => {
+    const names = ['default', 'pointer', 'wait', 'grab']
     for (const name of names) {
       for (const extension of ['png', 'svg']) {
         expect(existsSync(path.join(PUBLIC, PROJECT, `cursor-${name}.${extension}`))).toBe(true)
@@ -63,27 +71,17 @@ describe('ассеты ASCII Collection', () => {
   })
 
   it('курсорные SVG задают 32×32, белый курсор и чёрный контур', () => {
-    const names = [
-      'default',
-      'pointer',
-      'wait',
-      'help',
-      'grab',
-      'grabbing',
-      'not-allowed',
-      'progress',
-      'move',
-    ]
+    const names = ['default', 'pointer', 'wait', 'grab']
     const svgs = names.map((name) => readAsset(`cursor-${name}.svg`).toString('utf8'))
     for (const [index, svg] of svgs.entries()) {
       const name = names[index]
       expect(svg, name).toContain('viewBox="0 0 32 32"')
       expect(svg, name).toContain('shape-rendering="crispEdges"')
       expect(svg, name).toContain('fill="#000000"')
-      if (['default', 'pointer', 'wait'].includes(name ?? '')) {
+      if (['default', 'pointer', 'wait', 'grab'].includes(name ?? '')) {
         expect(svg, name).toContain('fill="#ffffff"')
       }
     }
-    expect(new Set(svgs).size).toBe(9)
+    expect(new Set(svgs).size).toBe(4)
   })
 })

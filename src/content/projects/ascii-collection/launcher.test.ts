@@ -100,6 +100,7 @@ function compactContext(): AppContext {
     persistConsoleSettings() {},
     getConsoleColors: () => ({ text: '#ffffff', background: '#000000' }),
     applyConsoleColors() {},
+    requestStlFile() {},
     setCursor() {},
   }
 }

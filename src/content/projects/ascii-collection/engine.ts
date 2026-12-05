@@ -12,6 +12,7 @@ import {
   writeStorageJson,
 } from './core'
 import { createLauncher, resolveLauncherLayout } from './launcher'
+import { STL_LIMITS, parseStl, stlTooLargeMessage } from './lib/stl'
 import type { PointerEventLike, RectLike } from './types'
 import { createArtViewProgram } from './programs/arts'
 import { createGameOfLifeProgram } from './programs/gameoflife'
@@ -21,7 +22,9 @@ import { createSettings } from './settings'
 import type {
   AppContext,
   ConsoleColors,
+  CursorKind,
   GridScreen,
+  MeshImportResult,
   Program,
   ProgramOutput,
   Row,
@@ -51,7 +54,9 @@ export interface AsciiEngineOptions {
   root: HTMLElement
   terminal: HTMLElement
   measureSpan: HTMLElement | null
-  onCursor: (cursor: 'default' | 'pointer') => void
+  onCursor: (cursor: CursorKind) => void
+  /** React-хост открывает системный выбор файла: движок не работает с DOM-инпутом. */
+  onRequestStlFile?: () => void
 }
 
 export interface AsciiEngine {
@@ -63,6 +68,7 @@ export interface AsciiEngine {
   pointerUp(event: PointerEvent): void
   wheel(event: WheelEvent): void
   doubleClick(event: MouseEvent): void
+  importStl(file: File): Promise<MeshImportResult>
   getScreen(): ProgramOutput
   subscribe(listener: () => void): () => void
   destroy(): void
@@ -77,7 +83,7 @@ interface LegacyUiState {
 }
 
 export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
-  const { root, terminal, measureSpan, onCursor } = options
+  const { root, terminal, measureSpan, onCursor, onRequestStlFile } = options
   const registry = createProgramRegistry([
     createRender3DProgram(),
     createGameOfLifeProgram(),
@@ -203,6 +209,9 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       getConsoleColors,
       applyConsoleColors,
       setCursor: onCursor,
+      requestStlFile() {
+        onRequestStlFile?.()
+      },
     }
   }
 
@@ -241,6 +250,30 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
     })
     const next: GridScreen = { kind: 'grid', rows, touchAction }
     publish(next)
+  }
+
+  // Загрузка STL: файл читает и разбирает движок, программа получает модель или ошибку.
+  async function importStl(file: File): Promise<MeshImportResult> {
+    const program = registry.byId['render3d']
+    if (!program?.importMesh) {
+      return { ok: false, error: 'STL IMPORT IS NOT AVAILABLE' }
+    }
+
+    let result: MeshImportResult
+    if (file.size > STL_LIMITS.maxBytes) {
+      result = { ok: false, error: stlTooLargeMessage() }
+    } else {
+      const parsed = parseStl(await file.arrayBuffer())
+      result = parsed.ok ? { ok: true, model: { fileName: file.name, ...parsed.mesh } } : parsed
+    }
+
+    // Ошибку тоже показываем в Render3D: пользователь остаётся в контексте загрузки.
+    state.activeProgramId = 'render3d'
+    program.importMesh(getProgramState('render3d'), ctx, result)
+    persistProgramState('render3d')
+    persistUiState()
+    renderScreen()
+    return result
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -572,6 +605,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
     pointerUp: onPointerUp,
     wheel: onWheel,
     doubleClick: onDoubleClick,
+    importStl,
     getScreen: () => screen,
     subscribe(listener) {
       listeners.add(listener)

@@ -65,5 +65,5 @@ Push в `main` запускает GitHub Actions: `pnpm install --frozen-lockfil
 `references/` — справочные материалы, не часть сайта и не в git. Prettier/ESLint его игнорируют.
 
 `tools/` — вспомогательные Python-скрипты автора, тоже не часть сайта: `cp437_ocr.py`
-восстанавливает DOS-арты из скриншотов, `media_articles.py` готовит фото статей (WebP,
-Full HD, сжатие). Описание и ключи — [tools/README.md](tools/README.md).
+восстанавливает DOS-арты из скриншотов, `media_articles/media_articles.py` превращает фото
+в своей папке в анонимные WebP и удаляет оригиналы. Описание — [tools/README.md](tools/README.md).

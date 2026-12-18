@@ -29,6 +29,16 @@ describe('ассеты ASCII Collection', () => {
     }
   })
 
+  it('скрытый measure-спан привязан к корню блока и не растягивает документ', () => {
+    const root = /\.root\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    const measure = /\.measure\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? ''
+    expect(root).toContain('position: relative')
+    expect(root).toContain('overflow: hidden')
+    expect(measure).toContain('position: absolute')
+    expect(measure).toContain('top: 0')
+    expect(measure).toContain('left: 0')
+  })
+
   it('CSS использует проектные переменные пиксельного курсора', () => {
     expect(CSS).toContain('--ascii-cursor-default:')
     expect(CSS).toContain('--ascii-cursor-pointer:')

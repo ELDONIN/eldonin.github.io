@@ -9,6 +9,7 @@
 .root {
   --bg: #006a74;
   --text: #f8f3c9;
+  --ascii-font-size: 16px;
   --ascii-cursor-default:
     url('/projects/ascii-collection/cursor-default.svg') 9 6,
     url('/projects/ascii-collection/cursor-default.png') 9 6, default;
@@ -21,9 +22,12 @@
   --ascii-cursor-grab:
     url('/projects/ascii-collection/cursor-grab.svg') 16 16,
     url('/projects/ascii-collection/cursor-grab.png') 16 16, grab;
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: 'IBM VGA 8x16', 'Courier New', Courier, monospace;
@@ -48,14 +52,16 @@
   padding: 0;
   border: 0;
   outline: none;
+  touch-action: none;
+  overscroll-behavior: none;
   background: transparent;
   color: var(--text);
   white-space: pre;
   overflow: hidden;
   user-select: none;
   font-family: 'IBM VGA 8x16', 'Courier New', Courier, monospace;
-  font-size: 16px;
-  line-height: 16px;
+  font-size: var(--ascii-font-size);
+  line-height: var(--ascii-font-size);
   letter-spacing: 0;
   font-kerning: none;
   font-variant-ligatures: none;
@@ -89,11 +95,17 @@
   vertical-align: top;
 }
 
+/* Абсолютный спан привязан к .root (position: relative) и обрезается overflow: hidden:
+   без этого он встаёт под блоком и растягивает документ на строку — внизу видна полоса фона. */
 .measure {
   position: absolute;
+  top: 0;
+  left: 0;
   visibility: hidden;
   pointer-events: none;
   white-space: pre;
+  font-size: var(--ascii-font-size);
+  line-height: var(--ascii-font-size);
 }
 
 .artScreen {
@@ -115,9 +127,20 @@
   color: var(--text);
   white-space: pre;
   font-family: 'IBM VGA 8x16', 'Courier New', Courier, monospace;
-  font-size: 16px;
-  line-height: 16px;
-  pointer-events: none;
+  font-size: var(--ascii-font-size);
+  line-height: var(--ascii-font-size);
+  cursor: var(--ascii-cursor-pointer, pointer);
+}
+
+.artBackLabel {
+  white-space: pre;
+}
+
+@media (hover: hover) {
+  .artBack:hover .artBackLabel {
+    background: var(--text);
+    color: var(--bg);
+  }
 }
 
 .artLines {
@@ -127,6 +150,8 @@
   padding: 0;
   white-space: pre;
   font-family: 'IBM VGA 8x16', 'Courier New', Courier, monospace;
+  font-size: var(--ascii-font-size);
+  line-height: var(--ascii-font-size);
   letter-spacing: 0;
   font-kerning: none;
   font-variant-ligatures: none;
@@ -145,7 +170,7 @@
   align-items: center;
   justify-content: flex-end;
   white-space: pre;
-  font-size: 16px;
-  line-height: 16px;
+  font-size: var(--ascii-font-size);
+  line-height: var(--ascii-font-size);
   pointer-events: none;
 }

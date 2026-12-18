@@ -18,6 +18,7 @@ import {
   buildTable,
   getTerminalCell,
   textLength,
+  titleBox,
 } from './core'
 import { ASCII_ARTS } from './ascii-arts'
 import type { AsciiArt } from './ascii-arts'
@@ -26,6 +27,15 @@ import { barStyle, buildCardGrid, cardArt } from './cards'
 import type { CardPlacement } from './cards'
 import { isTapGesture } from '@/shared/lib/host/tap'
 import { scrollRowsForDrag } from './lib/gestures'
+import {
+  FLING_TAU,
+  SCROLL_TAU,
+  approachScroll,
+  clampScroll,
+  flingTarget,
+  sampleVelocity,
+  wheelScrollRows,
+} from './lib/scroll'
 import type {
   AppContext,
   GridScreen,
@@ -62,7 +72,12 @@ interface ArtLayout {
 }
 
 interface ArtViewState {
+  /** Текущая позиция списка в строках (дробная), по ней идёт отрисовка. */
   scroll: number
+  /** Цель плавной прокрутки; колесо, клавиши и свайп двигают её. */
+  target: number
+  /** Постоянная времени сглаживания: у свайпа длиннее, чем у колеса. */
+  tau: number
   active: number
   layout: ArtLayout | null
   viewHeight: number
@@ -75,6 +90,9 @@ interface ArtDrag {
   startScroll: number
   startCell: TerminalCell
   time: number
+  lastScroll: number
+  lastTime: number
+  velocity: number
 }
 
 interface ListState {
@@ -104,15 +122,12 @@ export interface LauncherLayout {
   sidebarWidth: number
   dividerCol: number
   separatorRow: number
-  titleUnderlineRow: number
-  titleDividerRow: number
   contentX: number
   contentTop: number
   contentWidth: number
   footerY: number
   footerRows: number
   tabs: readonly TabRect[]
-  menuRect: TabRect | null
   titleLines: readonly string[]
   titleX: number
   titleRow: number
@@ -122,13 +137,13 @@ export interface LauncherLayout {
 
 interface LauncherState {
   tab: number | null
+  tabHover: number
   arts: ArtViewState
   games: ListState
   links: ListState
   hits: LauncherHits | null
   layout: LauncherLayout | null
   tabs: readonly TabRect[]
-  menuRect: TabRect | null
   drag: ArtDrag | null
   hint: string[]
   ctx: AppContext | null
@@ -141,10 +156,12 @@ type LauncherHit =
   | { kind: 'game'; index: number }
   | { kind: 'link'; index: number }
 
-export type ChromeHit = { kind: 'menu' } | { kind: 'tab'; index: number }
+export type ChromeHit = { kind: 'tab'; index: number }
 
 export interface LauncherApi {
   render(ctx: AppContext, settings: SettingsApi): GridScreen
+  /** Кадр анимации скролла; true — экран изменился и его нужно перерисовать. */
+  tick(ctx: AppContext, deltaSeconds: number): boolean
   onKeyDown(ctx: AppContext, event: KeyboardEvent, settings: SettingsApi): void
   onPointerMove(ctx: AppContext, event: PointerEventLike): void
   onPointerDown(ctx: AppContext, event: PointerEventLike, settings: SettingsApi): void
@@ -153,6 +170,10 @@ export interface LauncherApi {
   renderSidebar(ctx: AppContext): Row[]
   renderCompactChrome(ctx: AppContext): Row[]
   hitChrome(ctx: AppContext, event: PointerEventLike): ChromeHit | null
+  onChromePointerMove(
+    ctx: AppContext,
+    event: PointerEventLike,
+  ): { hit: ChromeHit | null; changed: boolean }
   openTab(ctx: AppContext, index: number): void
   serialize(): { tab: number | null }
   restore(saved: unknown): void
@@ -189,24 +210,21 @@ const SEPARATOR_ROW = TITLE_ROW + TITLE_LINES.length + 1
 const ITEMS_TOP = SEPARATOR_ROW + 1
 // Подсказка занимает одну строку у нижнего края, под ней пустая строка.
 const FOOTER_ROWS = 2
-const SCROLL_STEP = 3
 
 // Компактный режим: верхняя полоса вместо левой панели.
 const COMPACT_MAX_COLS = 120
 const COMPACT_MAX_ROWS = 34
 const COMPACT_TITLE = 'ASCII COLLECTION'
 const COMPACT_TITLE_ROW = 1
-const COMPACT_TITLE_UNDERLINE_ROW = COMPACT_TITLE_ROW + 1
-const COMPACT_TITLE_DIVIDER_ROW = COMPACT_TITLE_UNDERLINE_ROW + 1
-const COMPACT_TABS_TOP = COMPACT_TITLE_DIVIDER_ROW + 1
+const COMPACT_TITLE_BOX_ROWS = 3
+const COMPACT_TABS_TOP = COMPACT_TITLE_ROW + COMPACT_TITLE_BOX_ROWS
 const COMPACT_TAB_HEIGHT = 3
 const COMPACT_FOOTER_ROWS = 2
-const COMPACT_MENU_WIDTH = 8
 const COMPACT_TAB_MIN_WIDTH = 6
 const COMPACT_TAB_GAP = 1
 const COMPACT_TAB_GAP_MAX = 6
 
-export function resolveLauncherLayout(cols: number, rows: number, active = false): LauncherLayout {
+export function resolveLauncherLayout(cols: number, rows: number): LauncherLayout {
   const safeCols = Math.max(1, Math.floor(cols))
   const safeRows = Math.max(1, Math.floor(rows))
   const compact = safeCols < COMPACT_MAX_COLS || safeRows < COMPACT_MAX_ROWS
@@ -221,8 +239,6 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
       sidebarWidth: SIDEBAR_WIDTH,
       dividerCol: DIVIDER_COL,
       separatorRow: SEPARATOR_ROW,
-      titleUnderlineRow: -1,
-      titleDividerRow: -1,
       contentX: CONTENT_X,
       contentTop: CONTENT_TOP,
       contentWidth: Math.max(10, safeCols - CONTENT_X - 2),
@@ -235,7 +251,6 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
         width: SIDEBAR_WIDTH,
         height: ITEM_HEIGHT,
       })),
-      menuRect: null,
       titleLines: TITLE_LINES,
       titleX: TITLE_X,
       titleRow: TITLE_ROW,
@@ -246,37 +261,27 @@ export function resolveLauncherLayout(cols: number, rows: number, active = false
 
   const footerRows = COMPACT_FOOTER_ROWS
   const footerY = Math.max(0, safeRows - footerRows)
-  const title = COMPACT_TITLE.slice(0, Math.max(1, safeCols - 2))
+  // Внутри двойной рамки по одному пробелу слева и справа от названия.
+  const titleLimit = Math.max(1, Math.min(COMPACT_TITLE.length, safeCols - 4))
+  const title = COMPACT_TITLE.slice(0, titleLimit)
+  const titleBoxWidth = textLength(title) + 4
   const tabsTop = COMPACT_TABS_TOP
-  const separatorRow = tabsTop + COMPACT_TAB_HEIGHT
-  const contentTop = Math.min(separatorRow + 1, Math.max(0, footerY - 1))
-  const startX = active ? COMPACT_MENU_WIDTH + 1 : 1
+  const contentTop = Math.min(tabsTop + COMPACT_TAB_HEIGHT, Math.max(0, footerY - 1))
   return {
     compact: true,
     cols: safeCols,
     rows: safeRows,
     sidebarWidth: 0,
     dividerCol: -1,
-    separatorRow,
-    titleUnderlineRow: COMPACT_TITLE_UNDERLINE_ROW,
-    titleDividerRow: COMPACT_TITLE_DIVIDER_ROW,
+    separatorRow: -1,
     contentX: 1,
     contentTop,
     contentWidth: Math.max(1, safeCols - 2),
     footerY,
     footerRows,
-    tabs: buildCompactTabs(safeCols, tabsTop, startX),
-    menuRect: active
-      ? {
-          index: -1,
-          row: tabsTop,
-          col: 0,
-          width: Math.min(COMPACT_MENU_WIDTH, safeCols),
-          height: COMPACT_TAB_HEIGHT,
-        }
-      : null,
+    tabs: buildCompactTabs(safeCols, tabsTop),
     titleLines: [title],
-    titleX: Math.max(0, Math.floor((safeCols - title.length) / 2)),
+    titleX: Math.max(0, Math.floor((safeCols - titleBoxWidth) / 2)),
     titleRow: COMPACT_TITLE_ROW,
     contentOffsetCols: 0,
     contentOffsetRows: contentTop,
@@ -293,21 +298,25 @@ function compactTabLabels(cols: number): readonly string[] {
   return ['A', 'G', 'S', 'L']
 }
 
-function buildCompactTabs(cols: number, top: number, startX: number): TabRect[] {
+function buildCompactTabs(cols: number, top: number): TabRect[] {
   const labels = compactTabLabels(cols)
-  const available = Math.max(labels.length, cols - startX - COMPACT_TAB_GAP * (labels.length - 1))
-  const maxWidth = Math.floor(available / labels.length)
+  const gapCount = Math.max(1, labels.length - 1)
+  const regionLeft = Math.min(1, Math.max(0, cols - 1))
+  const regionWidth = Math.max(1, cols - regionLeft)
+  const available = Math.max(labels.length, regionWidth - COMPACT_TAB_GAP * gapCount)
+  const maxWidth = Math.max(3, Math.floor(available / labels.length))
   const widths = labels.map((label) =>
     Math.max(3, Math.min(Math.max(COMPACT_TAB_MIN_WIDTH, textLength(label) + 2), maxWidth)),
   )
   const contentWidth = widths.reduce((sum, width) => sum + width, 0)
-  const free = Math.max(0, cols - startX - 1 - contentWidth)
+  const free = Math.max(0, regionWidth - contentWidth)
   const gap = Math.max(
     COMPACT_TAB_GAP,
-    Math.min(COMPACT_TAB_GAP_MAX, Math.floor(free / Math.max(1, labels.length - 1))),
+    Math.min(COMPACT_TAB_GAP_MAX, Math.floor((free - 1) / gapCount)),
   )
-  const total = contentWidth + gap * (labels.length - 1)
-  let x = startX <= 1 ? Math.max(1, Math.floor((cols - total) / 2)) : startX
+  const total = contentWidth + gap * gapCount
+  // Группа вкладок центрируется в своей области: в игре эта область начинается справа от MENU.
+  let x = regionLeft + Math.max(0, Math.floor((regionWidth - total) / 2))
   return widths.map((width, index) => {
     const rect: TabRect = { index, row: top, col: x, width, height: COMPACT_TAB_HEIGHT }
     x += width + gap
@@ -315,21 +324,55 @@ function buildCompactTabs(cols: number, top: number, startX: number): TabRect[] 
   })
 }
 
-export function createLauncher(): LauncherApi {
+export interface LauncherOptions {
+  /** Пользователь просит уменьшить движение: скролл без анимации и инерции. */
+  prefersReducedMotion?: () => boolean
+}
+
+export function createLauncher(options: LauncherOptions = {}): LauncherApi {
+  const reducedMotion = (): boolean => options.prefersReducedMotion?.() ?? false
   const state: LauncherState = {
     tab: TAB_ARTS, // при первом входе сразу открыта вкладка ARTS
-    arts: { scroll: 0, active: -1, layout: null, viewHeight: 0 },
+    tabHover: -1,
+    arts: { scroll: 0, target: 0, tau: SCROLL_TAU, active: -1, layout: null, viewHeight: 0 },
     // hover - пункт под мышью, kbd - выбор стрелками (подсвечивается, пока мышь не сдвинули)
     games: { index: 0, hover: -1, kbd: false },
     links: { index: 0, hover: -1, kbd: false },
     hits: null,
     layout: null,
     tabs: [],
-    menuRect: null,
     drag: null,
     hint: [],
     ctx: null,
     settings: null,
+  }
+
+  // ---------- arts scroll ----------
+  function maxScrollOf(): number {
+    const layout = state.arts.layout
+    return layout ? Math.max(0, layout.total - state.arts.viewHeight) : 0
+  }
+
+  // Держит текущую и целевую позиции списка в допустимых границах.
+  function clampArtScroll(): void {
+    const max = maxScrollOf()
+    state.arts.scroll = clampScroll(state.arts.scroll, max)
+    state.arts.target = clampScroll(state.arts.target, max)
+  }
+
+  // Плавная прокрутка к цели; при reduced motion — сразу, без анимации.
+  function setScrollTarget(target: number, tau = SCROLL_TAU): void {
+    const view = state.arts
+    view.target = clampScroll(target, maxScrollOf())
+    view.tau = tau
+    if (reducedMotion()) {
+      view.scroll = view.target
+    }
+  }
+
+  function stopAnimation(): void {
+    state.arts.target = state.arts.scroll
+    state.arts.tau = SCROLL_TAU
   }
 
   // ---------- persistence ----------
@@ -343,17 +386,23 @@ export function createLauncher(): LauncherApi {
     const tab = typeof raw === 'number' ? Math.floor(raw) : TAB_ARTS
     state.tab = tab >= 0 && tab < TABS.length ? tab : TAB_ARTS
     state.drag = null
+    state.tabHover = -1
+    stopAnimation()
   }
 
   function reset(): void {
     restore(null)
     state.arts.scroll = 0
+    state.arts.target = 0
+    state.arts.tau = SCROLL_TAU
     state.arts.active = -1
   }
 
   function selectTab(ctx: AppContext, index: number): void {
     state.tab = index
     state.drag = null
+    state.tabHover = -1
+    stopAnimation()
     state.games.hover = -1
     state.games.kbd = false
     state.links.hover = -1
@@ -376,14 +425,13 @@ export function createLauncher(): LauncherApi {
   function applyLayout(layout: LauncherLayout): void {
     state.layout = layout
     state.tabs = layout.tabs
-    state.menuRect = layout.menuRect
   }
 
   function render(ctx: AppContext, settings: SettingsApi): GridScreen {
     state.ctx = ctx
     state.settings = settings
     const size = fullSize(ctx)
-    const layout = resolveLauncherLayout(size.cols, size.rows, false)
+    const layout = resolveLauncherLayout(size.cols, size.rows)
     applyLayout(layout)
     const cols = layout.cols
     const rows = layout.rows
@@ -401,7 +449,7 @@ export function createLauncher(): LauncherApi {
     state.hint = []
 
     if (layout.compact) {
-      drawCompactHeader(canvas, layout, marks, false)
+      drawCompactHeader(canvas, layout, marks)
     } else {
       drawSidebar(canvas, layout)
       drawDivider(canvas, layout)
@@ -442,7 +490,7 @@ export function createLauncher(): LauncherApi {
   function renderSidebar(ctx: AppContext): Row[] {
     state.ctx = ctx
     const size = fullSize(ctx)
-    const layout = resolveLauncherLayout(size.cols, size.rows, false)
+    const layout = resolveLauncherLayout(size.cols, size.rows)
     applyLayout(layout)
     const canvas = createCanvas(Math.max(1, layout.contentOffsetCols), size.rows)
     drawSidebar(canvas, layout)
@@ -450,31 +498,47 @@ export function createLauncher(): LauncherApi {
     return buildRows(canvas.map((row) => row.join('')))
   }
 
-  // Верхняя полоса в компактном режиме: заголовок, вкладки и (для игры) MENU.
+  // Верхняя полоса в компактном режиме: заголовок и вкладки.
   function renderCompactChrome(ctx: AppContext): Row[] {
     state.ctx = ctx
     const size = fullSize(ctx)
-    const layout = resolveLauncherLayout(size.cols, size.rows, true)
+    const layout = resolveLauncherLayout(size.cols, size.rows)
     applyLayout(layout)
     const canvas = createCanvas(layout.cols, Math.max(1, layout.contentOffsetRows))
     const marks: Mark[] = []
-    drawCompactHeader(canvas, layout, marks, true)
+    drawCompactHeader(canvas, layout, marks)
     return buildRows(
       canvas.map((row) => row.join('')),
       marks,
     )
   }
 
-  function hitChrome(ctx: AppContext, event: PointerEventLike): ChromeHit | null {
-    const cell = getTerminalCell(ctx, event.clientX, event.clientY, true)
+  function chromeHitAt(cell: TerminalCell | null): ChromeHit | null {
     if (!cell) {
       return null
     }
-    if (state.menuRect && containsCell(state.menuRect, cell)) {
-      return { kind: 'menu' }
-    }
     const tab = state.tabs.find((rect) => containsCell(rect, cell))
     return tab ? { kind: 'tab', index: tab.index } : null
+  }
+
+  function hitChrome(ctx: AppContext, event: PointerEventLike): ChromeHit | null {
+    const cell = getTerminalCell(ctx, event.clientX, event.clientY, true)
+    return chromeHitAt(cell)
+  }
+
+  // Наведение на верхнюю полосу запущенной программы: обновляет подсветку и сообщает,
+  // что экран нужно перерисовать.
+  function onChromePointerMove(
+    ctx: AppContext,
+    event: PointerEventLike,
+  ): { hit: ChromeHit | null; changed: boolean } {
+    state.ctx = ctx
+    const cell = getTerminalCell(ctx, event.clientX, event.clientY, true)
+    const hit = chromeHitAt(cell)
+    const tabHover = hit?.kind === 'tab' ? hit.index : -1
+    const changed = tabHover !== state.tabHover
+    state.tabHover = tabHover
+    return { hit, changed }
   }
 
   function openTab(ctx: AppContext, index: number): void {
@@ -497,52 +561,44 @@ export function createLauncher(): LauncherApi {
     })
   }
 
-  function drawCompactHeader(
-    canvas: Canvas,
-    layout: LauncherLayout,
-    marks: Mark[],
-    active: boolean,
-  ): void {
-    layout.titleLines.forEach((line, row) => {
-      drawText(canvas, layout.titleX, layout.titleRow + row, line, layout.cols)
+  function drawCompactHeader(canvas: Canvas, layout: LauncherLayout, marks: Mark[]): void {
+    const title = layout.titleLines[0] ?? ''
+    titleBox(title, textLength(title) + 2).forEach((line, row) => {
+      drawText(canvas, layout.titleX, layout.titleRow + row, line, layout.cols - layout.titleX)
     })
 
     const labels = compactTabLabels(layout.cols)
     const labelRow = (layout.tabs[0]?.row ?? 1) + 1
+    const canvasCols = canvas[0]?.length ?? layout.cols
     layout.tabs.forEach((tab, index) => {
       const label = labels[index] ?? ''
-      const x = tab.col + Math.max(0, Math.floor((tab.width - label.length) / 2))
-      drawText(canvas, x, labelRow, label, tab.width)
-      if (index === state.tab) {
-        marks.push({ row: labelRow, from: tab.col, to: tab.col + tab.width, cls: 'hl' })
+      const labelWidth = textLength(label)
+      const x = tab.col + Math.max(0, Math.floor((tab.width - labelWidth) / 2))
+      drawText(canvas, x, labelRow, label, tab.col + tab.width - x)
+      const selected = index === state.tab
+      const hovered = index === state.tabHover
+      if (selected) {
+        // Выбранный пункт: инвертированный текст в прямоугольной плашке без боковых вырезов.
+        const from = Math.max(0, x - 1)
+        const to = Math.min(canvasCols, x + labelWidth + 1)
+        if (to > from) {
+          drawText(canvas, from, labelRow - 1, '▄'.repeat(to - from))
+          drawText(canvas, from, labelRow + 1, '▀'.repeat(to - from))
+        }
+        if (x - 1 >= 0) {
+          drawText(canvas, x - 1, labelRow, '█')
+        }
+        if (x + labelWidth < canvasCols) {
+          drawText(canvas, x + labelWidth, labelRow, '█')
+        }
+      }
+      if (selected || hovered) {
+        marks.push({ row: labelRow, from: x, to: x + labelWidth, cls: 'hl' })
       }
     })
 
-    if (active && layout.menuRect) {
-      drawText(
-        canvas,
-        layout.menuRect.col,
-        layout.menuRect.row + 1,
-        '< MENU',
-        layout.menuRect.width,
-      )
-    }
-
     if (layout.separatorRow >= 0) {
       drawText(canvas, 0, layout.separatorRow, BOX_DOUBLE.h.repeat(layout.cols), layout.cols)
-    }
-    if (layout.titleUnderlineRow >= 0) {
-      const title = layout.titleLines[0] ?? ''
-      drawText(
-        canvas,
-        layout.titleX,
-        layout.titleUnderlineRow,
-        '¨'.repeat(textLength(title)),
-        layout.cols - layout.titleX,
-      )
-    }
-    if (layout.titleDividerRow >= 0) {
-      drawText(canvas, 0, layout.titleDividerRow, BOX_DOUBLE.h.repeat(layout.cols), layout.cols)
     }
   }
 
@@ -569,13 +625,14 @@ export function createLauncher(): LauncherApi {
     }
 
     const layout = getArtLayout(arts, area.width)
-    const maxScroll = Math.max(0, layout.total - area.height)
     const view = state.arts
-    view.scroll = Math.min(Math.max(0, view.scroll), maxScroll)
     view.viewHeight = area.height
+    clampArtScroll()
+    // Сетка терминала построчная: дробную позицию округляем, хит-зоны считаем по ней же.
+    const offset = Math.round(view.scroll)
 
     layout.boxes.forEach((box) => {
-      const top = area.y + box.y - view.scroll
+      const top = area.y + box.y - offset
       if (top + box.h <= area.y || top >= area.y + area.height) {
         return
       }
@@ -617,7 +674,7 @@ export function createLauncher(): LauncherApi {
         ? [['TAP - Open', 'SWIPE - Scroll']]
         : [['LMB - Open art', 'WHEEL - Scroll', 'ARROWS - Select', 'ENTER - Open']],
     )
-    if (state.hits) state.hits.arts = { area, boxes: layout.boxes, scroll: view.scroll }
+    if (state.hits) state.hits.arts = { area, boxes: layout.boxes, scroll: offset }
   }
 
   // Арты раскладываются как стикеры: каждый занимает самое верхнее и левое свободное
@@ -881,7 +938,8 @@ export function createLauncher(): LauncherApi {
     }
   }
 
-  // Стрелки подсвечивают пункт, Enter запускает подсвеченный.
+  // Стрелки подсвечивают пункт, Enter запускает подсвеченный. Home/End/PageUp/PageDown/пробел
+  // работают как навигация по списку, поэтому браузер ими страницу не прокручивает.
   function handleListKey(
     event: KeyboardEvent,
     list: ListState,
@@ -892,20 +950,33 @@ export function createLauncher(): LauncherApi {
       return
     }
 
-    const next = event.key === 'ArrowDown' || event.key === 'ArrowRight'
-    if (
-      event.key === 'ArrowUp' ||
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      list.hover = -1
+      list.kbd = true
+      list.index = event.key === 'Home' ? 0 : count - 1
+      return
+    }
+
+    const forward =
       event.key === 'ArrowDown' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'PageDown' ||
+      (event.key === ' ' && !event.shiftKey)
+    const backward =
+      event.key === 'ArrowUp' ||
       event.key === 'ArrowLeft' ||
-      event.key === 'ArrowRight'
-    ) {
+      event.key === 'PageUp' ||
+      (event.key === ' ' && event.shiftKey)
+
+    if (forward || backward) {
       event.preventDefault()
       list.hover = -1
       if (!list.kbd) {
         list.kbd = true
-        list.index = next ? 0 : count - 1
+        list.index = forward ? 0 : count - 1
       } else {
-        list.index = (list.index + (next ? 1 : -1) + count) % count
+        list.index = (list.index + (forward ? 1 : -1) + count) % count
       }
     } else if (event.key === 'Enter' && list.kbd) {
       event.preventDefault()
@@ -921,7 +992,6 @@ export function createLauncher(): LauncherApi {
     }
 
     const page = Math.max(1, view.viewHeight - 1)
-    const maxScroll = Math.max(0, layout.total - view.viewHeight)
     switch (event.key) {
       case 'ArrowLeft':
       case 'ArrowRight':
@@ -941,19 +1011,25 @@ export function createLauncher(): LauncherApi {
         break
       case 'PageDown':
         event.preventDefault()
-        view.scroll = Math.min(maxScroll, view.scroll + page)
+        setScrollTarget(view.target + page)
+        break
+      // Пробел — та же страница вниз, Shift+пробел — вверх: браузерный скролл
+      // страницы при этом не срабатывает (клавиши обработаны проектом).
+      case ' ':
+        event.preventDefault()
+        setScrollTarget(view.target + (event.shiftKey ? -page : page))
         break
       case 'PageUp':
         event.preventDefault()
-        view.scroll = Math.max(0, view.scroll - page)
+        setScrollTarget(view.target - page)
         break
       case 'Home':
         event.preventDefault()
-        view.scroll = 0
+        setScrollTarget(0)
         break
       case 'End':
         event.preventDefault()
-        view.scroll = maxScroll
+        setScrollTarget(maxScrollOf())
         break
       default:
     }
@@ -968,7 +1044,7 @@ export function createLauncher(): LauncherApi {
 
     const current = boxes.find((box) => box.index === view.active)
     if (!current) {
-      const first = boxes.find((box) => box.y + box.h > view.scroll) ?? boxes[0]
+      const first = boxes.find((box) => box.y + box.h > view.target) ?? boxes[0]
       if (!first) return
       view.active = first.index
       scrollToBox(view, first)
@@ -1007,10 +1083,12 @@ export function createLauncher(): LauncherApi {
   }
 
   function scrollToBox(view: ArtViewState, box: ArtBox): void {
-    if (box.y < view.scroll) {
-      view.scroll = box.y
-    } else if (box.y + box.h > view.scroll + view.viewHeight) {
-      view.scroll = Math.min(box.y, box.y + box.h - view.viewHeight)
+    // Клавиатурная навигация считается от цели: быстрые нажатия складываются.
+    const top = view.target
+    if (box.y < top) {
+      setScrollTarget(box.y)
+    } else if (box.y + box.h > top + view.viewHeight) {
+      setScrollTarget(Math.min(box.y, box.y + box.h - view.viewHeight))
     }
   }
 
@@ -1021,11 +1099,21 @@ export function createLauncher(): LauncherApi {
       if (event.pointerId !== undefined && event.pointerId !== state.drag.pointerId) {
         return
       }
+      const drag = state.drag
       const charHeight = ctx.measureSpan?.getBoundingClientRect().height ?? 16
-      const rows = scrollRowsForDrag(event.clientY - state.drag.startY, charHeight)
-      const layout = state.arts.layout
-      const maxScroll = layout ? Math.max(0, layout.total - state.arts.viewHeight) : 0
-      state.arts.scroll = Math.min(maxScroll, Math.max(0, state.drag.startScroll + rows))
+      const rows = scrollRowsForDrag(event.clientY - drag.startY, charHeight)
+      const next = clampScroll(drag.startScroll + rows, maxScrollOf())
+      const now = performance.now()
+      drag.velocity = sampleVelocity(
+        drag.velocity,
+        next - drag.lastScroll,
+        (now - drag.lastTime) / 1000,
+      )
+      drag.lastScroll = next
+      drag.lastTime = now
+      // Палец ведёт список 1:1 (дробно), анимация и инерция включаются после отпускания.
+      state.arts.scroll = next
+      state.arts.target = next
       event.preventDefault()
       return
     }
@@ -1035,6 +1123,7 @@ export function createLauncher(): LauncherApi {
     state.arts.active = hit?.kind === 'art' ? hit.index : -1
     state.games.hover = hit?.kind === 'game' ? hit.index : -1
     state.links.hover = hit?.kind === 'link' ? hit.index : -1
+    state.tabHover = state.layout?.compact && hit?.kind === 'tab' ? hit.index : -1
     state.games.kbd = false
     state.links.kbd = false
 
@@ -1072,13 +1161,18 @@ export function createLauncher(): LauncherApi {
         openArt(ctx, hit.index)
         return
       }
+      stopAnimation()
+      const now = performance.now()
       state.drag = {
         pointerId: event.pointerId ?? 0,
         startX: event.clientX,
         startY: event.clientY,
         startScroll: state.arts.scroll,
         startCell: cell,
-        time: performance.now(),
+        time: now,
+        lastScroll: state.arts.scroll,
+        lastTime: now,
+        velocity: 0,
       }
       return
     }
@@ -1108,6 +1202,10 @@ export function createLauncher(): LauncherApi {
     state.drag = null
     const end = { x: event.clientX, y: event.clientY, time: performance.now() }
     if (!isTapGesture({ x: drag.startX, y: drag.startY, time: drag.time }, end)) {
+      // Инерция после свайпа: та же экспонента, только с более длинной постоянной.
+      if (!reducedMotion()) {
+        setScrollTarget(flingTarget(state.arts.scroll, drag.velocity, maxScrollOf()), FLING_TAU)
+      }
       return
     }
     const hit = hitTest(drag.startCell)
@@ -1183,11 +1281,42 @@ export function createLauncher(): LauncherApi {
       return
     }
 
-    const maxScroll = Math.max(0, view.layout.total - view.viewHeight)
-    view.scroll = Math.min(
-      maxScroll,
-      Math.max(0, view.scroll + Math.sign(event.deltaY ?? 0) * SCROLL_STEP),
+    const charHeight = ctx.measureSpan?.getBoundingClientRect().height ?? 16
+    const rows = wheelScrollRows(
+      event.deltaY ?? 0,
+      event.deltaMode ?? 0,
+      charHeight,
+      Math.max(1, view.viewHeight - 1),
     )
+    if (rows === 0) {
+      return
+    }
+    state.drag = null
+    setScrollTarget(view.target + rows)
+  }
+
+  // Кадр анимации: дробная позиция догоняет цель экспоненциальным сглаживанием.
+  function tick(_ctx: AppContext, deltaSeconds: number): boolean {
+    const view = state.arts
+    if (state.tab !== TAB_ARTS || !view.layout) {
+      return false
+    }
+    if (reducedMotion()) {
+      if (view.scroll === view.target) {
+        return false
+      }
+      view.scroll = view.target
+      return true
+    }
+    const next = approachScroll(view.scroll, view.target, deltaSeconds, view.tau)
+    if (next.value === view.scroll) {
+      return false
+    }
+    view.scroll = next.value
+    if (next.done) {
+      view.tau = SCROLL_TAU
+    }
+    return true
   }
 
   // ---------- actions ----------
@@ -1218,6 +1347,7 @@ export function createLauncher(): LauncherApi {
 
   return {
     render,
+    tick,
     onKeyDown,
     onPointerMove,
     onPointerDown,
@@ -1226,6 +1356,7 @@ export function createLauncher(): LauncherApi {
     renderSidebar,
     renderCompactChrome,
     hitChrome,
+    onChromePointerMove,
     openTab,
     serialize,
     restore,

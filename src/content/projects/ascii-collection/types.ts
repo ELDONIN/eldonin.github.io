@@ -63,6 +63,8 @@ export interface PointerEventLike {
   clientX: number
   clientY: number
   deltaY?: number
+  /** Единицы deltaY у колеса: 0 — пиксели, 1 — строки, 2 — страницы. */
+  deltaMode?: number
   pointerId?: number
   pointerType?: string
   currentTarget?: { getBoundingClientRect(): RectLike }
@@ -174,7 +176,6 @@ export interface TextScreen {
 export interface ArtScreen {
   kind: 'art'
   rows: readonly Row[]
-  scale: 1 | 2
   topRows: number
   leftCols: number
   footer: readonly string[]

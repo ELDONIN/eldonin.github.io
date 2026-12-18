@@ -6,6 +6,7 @@ import {
   composeView,
   readStorageJson,
   removeStorageKey,
+  resolveCellFontSize,
   stepIndex,
   buildRows,
   writeStorageJson,
@@ -60,6 +61,24 @@ describe('core: текст и псевдографика', () => {
     const banner = bannerFromWord('AB')
     expect(banner).toHaveLength(3)
     expect(banner[0]).toContain(' ')
+  })
+
+  it('подбирает кегль под целые физические пиксели знакоместа', () => {
+    expect(resolveCellFontSize(1)).toBe(16)
+    expect(resolveCellFontSize(1.25)).toBe(16)
+    expect(resolveCellFontSize(1.5)).toBe(16)
+    expect(resolveCellFontSize(2)).toBe(16)
+    expect(resolveCellFontSize(0)).toBe(16)
+    expect(resolveCellFontSize(Number.NaN)).toBe(16)
+
+    for (const dpr of [0.9, 1.1, 1.2, 1.25, 1.5, 1.75, 2, 2.625, 2.8125]) {
+      const fontSize = resolveCellFontSize(dpr)
+      const cellWidth = (fontSize / 2) * dpr
+      const cellHeight = fontSize * dpr
+      expect(Math.abs(cellWidth - Math.round(cellWidth))).toBeLessThan(1e-6)
+      expect(Math.abs(cellHeight - Math.round(cellHeight))).toBeLessThan(1e-6)
+      expect(Math.round(cellHeight)).toBe(Math.round(cellWidth) * 2)
+    }
   })
 })
 

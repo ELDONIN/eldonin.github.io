@@ -199,7 +199,15 @@ export function createSettings(): SettingsApi {
 
   function onKeyDown(ctx: AppContext, event: KeyboardEvent): void {
     const wasKbd = state.kbd
-    if (event.key.startsWith('Arrow') || event.key === 'Enter') {
+    if (
+      event.key.startsWith('Arrow') ||
+      event.key === 'Enter' ||
+      event.key === 'PageUp' ||
+      event.key === 'PageDown' ||
+      event.key === 'Home' ||
+      event.key === 'End' ||
+      event.key === ' '
+    ) {
       state.kbd = true
       state.hover = null
     }
@@ -213,19 +221,27 @@ export function createSettings(): SettingsApi {
       return
     }
 
-    if (
-      event.key === 'ArrowUp' ||
-      event.key === 'ArrowDown' ||
-      event.key === 'ArrowLeft' ||
-      event.key === 'ArrowRight'
-    ) {
+    // Home/End/PageUp/PageDown и пробел листают список разделов: браузер страницу не скроллит.
+    if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()
-      state.index = stepIndex(
-        state.index,
-        panels.length,
-        event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1,
-        wasKbd,
-      )
+      state.index = event.key === 'Home' ? 0 : panels.length - 1
+      return
+    }
+
+    const forward =
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowRight' ||
+      event.key === 'PageDown' ||
+      (event.key === ' ' && !event.shiftKey)
+    const backward =
+      event.key === 'ArrowUp' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'PageUp' ||
+      (event.key === ' ' && event.shiftKey)
+
+    if (forward || backward) {
+      event.preventDefault()
+      state.index = stepIndex(state.index, panels.length, forward ? 1 : -1, wasKbd)
     } else if (event.key === 'Enter' && wasKbd) {
       event.preventDefault()
       enterPanel(state.index, ctx)

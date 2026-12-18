@@ -136,10 +136,20 @@ function handleConfirmKey(
   } else if (event.code === 'KeyN' || key === 'n' || key === 'т' || event.key === 'Escape') {
     event.preventDefault()
     finish(ps, ctx, false, api)
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Tab') {
+  } else if (
+    event.key === 'ArrowLeft' ||
+    event.key === 'ArrowRight' ||
+    event.key === 'Tab' ||
+    event.key === 'PageUp' ||
+    event.key === 'PageDown'
+  ) {
     event.preventDefault()
     ps.button = 1 - ps.button
-  } else if (event.key === 'Enter') {
+  } else if (event.key === 'Home' || event.key === 'End') {
+    // Home/End тоже выбирают кнопку: клавиши не уходят в браузерный скролл страницы.
+    event.preventDefault()
+    ps.button = event.key === 'Home' ? YES : NO
+  } else if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     finish(ps, ctx, ps.button === YES, api)
   }

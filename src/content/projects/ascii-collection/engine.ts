@@ -57,6 +57,8 @@ export interface AsciiEngineOptions {
   onCursor: (cursor: CursorKind) => void
   /** React-хост открывает системный выбор файла: движок не работает с DOM-инпутом. */
   onRequestStlFile?: () => void
+  /** Пользователь просит уменьшить движение: плавный скролл выключается. */
+  prefersReducedMotion?: () => boolean
 }
 
 export interface AsciiEngine {
@@ -96,22 +98,22 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
     measureSpan,
     get contentOffsetCols() {
       const program = getActiveProgram()
-      return program && !program.fullscreen ? getLayout(true).contentOffsetCols : 0
+      return program && !program.fullscreen ? getLayout().contentOffsetCols : 0
     },
     get contentOffsetRows() {
       const program = getActiveProgram()
-      return program && !program.fullscreen ? getLayout(true).contentOffsetRows : 0
+      return program && !program.fullscreen ? getLayout().contentOffsetRows : 0
     },
   }
   const ctx = createAppContext()
   const settings = createSettings()
-  const launcher = createLauncher()
+  const launcher = createLauncher({ prefersReducedMotion: options.prefersReducedMotion })
   const listeners = new Set<() => void>()
   let screen: ProgramOutput = { kind: 'text', lines: [] }
   let screenKey = ''
 
-  function getLayout(active = false): ReturnType<typeof resolveLauncherLayout> {
-    return resolveLauncherLayout(state.viewportCols, state.viewportRows, active)
+  function getLayout(): ReturnType<typeof resolveLauncherLayout> {
+    return resolveLauncherLayout(state.viewportCols, state.viewportRows)
   }
 
   loadPersistedSettings()
@@ -140,14 +142,24 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
 
   function frame(timestamp: number): void {
     const activeProgram = getActiveProgram()
-    if (!activeProgram?.tick) return
+    // Программа без тика (просмотр арта) кадры не использует.
+    if (activeProgram && !activeProgram.tick) return
 
     const deltaSeconds = state.lastTimestamp
       ? Math.min(0.05, (timestamp - state.lastTimestamp) / 1000)
       : 0.016
     state.lastTimestamp = timestamp
-    activeProgram.tick(getProgramState(activeProgram.id), ctx, timestamp, deltaSeconds)
-    renderScreen()
+
+    if (activeProgram?.tick) {
+      activeProgram.tick(getProgramState(activeProgram.id), ctx, timestamp, deltaSeconds)
+      renderScreen()
+      return
+    }
+
+    // В меню кадры нужны только плавному скроллу списка артов.
+    if (launcher.tick(ctx, deltaSeconds)) {
+      renderScreen()
+    }
   }
 
   function createAppContext(): AppContext {
@@ -155,17 +167,17 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       terminal,
       programs: registry.list,
       get compact() {
-        return getLayout(false).compact
+        return getLayout().compact
       },
       // Запущенная игра занимает контентную область: на десктопе справа от панели,
       // в компактном режиме — под верхней полосой.
       get contentOffsetCols() {
         const program = getActiveProgram()
-        return program && !program.fullscreen ? getLayout(true).contentOffsetCols : 0
+        return program && !program.fullscreen ? getLayout().contentOffsetCols : 0
       },
       get contentOffsetRows() {
         const program = getActiveProgram()
-        return program && !program.fullscreen ? getLayout(true).contentOffsetRows : 0
+        return program && !program.fullscreen ? getLayout().contentOffsetRows : 0
       },
       get viewportCols() {
         return Math.max(1, state.viewportCols - ctx.contentOffsetCols)
@@ -188,6 +200,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
           return
         }
         ctx.setCursor('default')
+        state.lastTimestamp = 0
         program.enter?.(getProgramState(programId), ctx, args)
       },
       // Выход из игры при клике по панели вкладок.
@@ -200,6 +213,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       },
       returnToMenu() {
         state.activeProgramId = null
+        state.lastTimestamp = 0
         ctx.persistUiState()
       },
       resetData,
@@ -231,7 +245,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
 
     const bodyRows: readonly Row[] =
       output.kind === 'grid' ? output.rows : output.kind === 'text' ? textToRows(output.lines) : []
-    const layout = getLayout(true)
+    const layout = getLayout()
     const touchAction = output.kind === 'grid' ? output.touchAction : undefined
 
     if (layout.compact) {
@@ -300,9 +314,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       const chromeHit = launcher.hitChrome(ctx, withTerminalTarget(event))
       if (chromeHit) {
         ctx.leaveProgram()
-        if (chromeHit.kind === 'tab') {
-          launcher.openTab(ctx, chromeHit.index)
-        }
+        launcher.openTab(ctx, chromeHit.index)
         ctx.setCursor('default')
         renderScreen()
         return
@@ -325,12 +337,21 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       return
     }
 
-    if (typeof activeProgram.onPointerMove !== 'function') {
-      return
+    if (!activeProgram.fullscreen) {
+      const chrome = launcher.onChromePointerMove(ctx, withTerminalTarget(event))
+      if (chrome.hit) {
+        ctx.setCursor('pointer')
+        if (chrome.changed) {
+          renderScreen()
+        }
+        return
+      }
+      if (chrome.changed) {
+        renderScreen()
+      }
     }
 
-    if (!activeProgram.fullscreen && launcher.hitChrome(ctx, withTerminalTarget(event))) {
-      ctx.setCursor('pointer')
+    if (typeof activeProgram.onPointerMove !== 'function') {
       return
     }
 
@@ -407,6 +428,7 @@ export function createAsciiEngine(options: AsciiEngineOptions): AsciiEngine {
       clientY: event.clientY,
       currentTarget: target,
       deltaY: 'deltaY' in event ? event.deltaY : 0,
+      deltaMode: 'deltaMode' in event ? event.deltaMode : 0,
       pointerId: 'pointerId' in event ? event.pointerId : undefined,
       pointerType: 'pointerType' in event ? event.pointerType : undefined,
       preventDefault() {

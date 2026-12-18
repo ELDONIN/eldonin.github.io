@@ -419,6 +419,13 @@ function onKeyDown(ps: ColorState, ctx: AppContext, event: KeyboardEvent, api: P
   const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
     ? event.key
     : undefined
+  // PageUp/PageDown и пробел листают список карточек: браузер страницу не скроллит.
+  const stepKey =
+    event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey)
+      ? 'ArrowDown'
+      : event.key === 'PageUp' || (event.key === ' ' && event.shiftKey)
+        ? 'ArrowUp'
+        : undefined
 
   if (event.key === 'Escape') {
     event.preventDefault()
@@ -427,6 +434,16 @@ function onKeyDown(ps: ColorState, ctx: AppContext, event: KeyboardEvent, api: P
     event.preventDefault()
     if (api.kbd) {
       ps.index = moveSelection(ps, arrow, count)
+    }
+    ps.follow = true
+  } else if (stepKey !== undefined || event.key === 'Home' || event.key === 'End') {
+    event.preventDefault()
+    if (event.key === 'Home') {
+      ps.index = 0
+    } else if (event.key === 'End') {
+      ps.index = count - 1
+    } else if (stepKey !== undefined) {
+      ps.index = moveSelection(ps, stepKey, count)
     }
     ps.follow = true
   } else if (event.key === 'Enter' && api.kbd) {
@@ -497,6 +514,17 @@ function handleEditKey(ps: ColorState, ctx: AppContext, event: KeyboardEvent): v
     return
   }
 
+  // Ввод текста идёт без настоящего input: клавиши прокрутки страницы гасим сами.
+  if (
+    event.key === 'PageUp' ||
+    event.key === 'PageDown' ||
+    event.key === 'Home' ||
+    event.key === 'End'
+  ) {
+    event.preventDefault()
+    return
+  }
+
   if (event.key === 'Backspace') {
     event.preventDefault()
     edit.error = ''
@@ -522,6 +550,9 @@ function handleEditKey(ps: ColorState, ctx: AppContext, event: KeyboardEvent): v
       if (edit.name.length < NAME_MAX) {
         edit.name += char
       }
+    } else if (event.key.length === 1) {
+      // Печатный символ вне имени в поле не попадает, но и страницу не прокручивает.
+      event.preventDefault()
     }
     return
   }
@@ -534,6 +565,8 @@ function handleEditKey(ps: ColorState, ctx: AppContext, event: KeyboardEvent): v
     if (edit[key].length < 6) {
       edit[key] += hexChar
     }
+  } else if (event.key.length === 1) {
+    event.preventDefault()
   }
 }
 

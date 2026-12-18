@@ -1,11 +1,20 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useAnimationFrame } from '@/shared/lib/host/useAnimationFrame'
 import { useElementSize } from '@/shared/lib/host/useElementSize'
 import { useGlobalKeys } from '@/shared/lib/host/useGlobalKeys'
 import { useVisible } from '@/shared/lib/host/useVisible'
 import { VisuallyHidden } from '@/shared/ui/VisuallyHidden/VisuallyHidden'
+import { FONT_CHAR_HEIGHT, resolveCellFontSize } from './core'
 import { createAsciiEngine, type AsciiEngine } from './engine'
 import { TerminalView } from './ui/TerminalView'
 import type { CursorKind, ProgramOutput } from './types'
@@ -38,14 +47,17 @@ function loadFont(): Promise<void> {
 export default function Project() {
   const hintId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
+  const shellRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLSpanElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { width, height } = useElementSize(terminalRef)
   const [fontReady, setFontReady] = useState(false)
+  const [cellFontSize, setCellFontSize] = useState(FONT_CHAR_HEIGHT)
   const [engine, setEngine] = useState<AsciiEngine | null>(null)
   const [cursor, setCursor] = useState<CursorKind>('default')
   const visible = useVisible(rootRef)
+  const reducedMotionRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -56,6 +68,59 @@ export default function Project() {
       cancelled = true
     }
   }, [])
+
+  // prefers-reduced-motion может переключиться на лету: движок спрашивает флаг
+  // при каждом движении скролла, поэтому держим его в ref.
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = (): void => {
+      reducedMotionRef.current = query.matches
+    }
+    update()
+    query.addEventListener('change', update)
+    return () => {
+      query.removeEventListener('change', update)
+    }
+  }, [])
+
+  // Кегль подбирается так, чтобы клетка 8x16 занимала целое число физических пикселей:
+  // при дробном масштабе/зуме это убирает швы между блоками псевдографики.
+  useEffect(() => {
+    const update = (): void => {
+      const next = resolveCellFontSize(window.devicePixelRatio)
+      setCellFontSize((current) => (Math.abs(current - next) < 1e-4 ? current : next))
+    }
+    update()
+    window.addEventListener('resize', update)
+    window.visualViewport?.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      window.visualViewport?.removeEventListener('resize', update)
+    }
+  }, [])
+
+  // Сдвигаем сетку на долю пикселя, чтобы её левый верхний угол попал в целый device px.
+  useEffect(() => {
+    const shell = shellRef.current
+    const terminal = terminalRef.current
+    if (!shell || !terminal) return
+
+    const snap = (): void => {
+      const dpr = window.devicePixelRatio || 1
+      const rect = shell.getBoundingClientRect()
+      const dx = Math.round(rect.left * dpr) / dpr - rect.left
+      const dy = Math.round(rect.top * dpr) / dpr - rect.top
+      terminal.style.transform =
+        dx === 0 && dy === 0 ? '' : `translate(${String(dx)}px, ${String(dy)}px)`
+    }
+    snap()
+    window.addEventListener('resize', snap)
+    window.visualViewport?.addEventListener('resize', snap)
+    return () => {
+      window.removeEventListener('resize', snap)
+      window.visualViewport?.removeEventListener('resize', snap)
+    }
+  }, [width, height, cellFontSize])
 
   useEffect(() => {
     const root = rootRef.current
@@ -70,6 +135,7 @@ export default function Project() {
       onCursor: setCursor,
       // Движок не трогает DOM-инпут: файл выбирается системным диалогом по его просьбе.
       onRequestStlFile: () => fileInputRef.current?.click(),
+      prefersReducedMotion: () => reducedMotionRef.current,
     })
     setEngine(next)
     return () => {
@@ -103,7 +169,7 @@ export default function Project() {
       Math.max(1, Math.floor(contentHeight / charHeight)),
       charWidth / charHeight,
     )
-  }, [engine, width, height, fontReady])
+  }, [engine, width, height, fontReady, cellFontSize])
 
   useEffect(() => {
     if (!engine) return
@@ -121,6 +187,8 @@ export default function Project() {
       terminal.focus({ preventScroll: true })
       engine.pointerDown(event)
     }
+    // Колесо гасим на всём блоке: браузер не скроллит и не зумит страницу над проектом,
+    // даже когда колесо ничего не делает (просмотр арта, игры).
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault()
       engine.wheel(event)
@@ -144,7 +212,7 @@ export default function Project() {
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     terminal.addEventListener('pointerdown', onPointerDown)
-    terminal.addEventListener('wheel', onWheel, { passive: false })
+    root.addEventListener('wheel', onWheel, { passive: false })
     terminal.addEventListener('dblclick', onDoubleClick)
     terminal.addEventListener('contextmenu', onContextMenu)
     root.addEventListener('dragover', onDragOver)
@@ -153,7 +221,7 @@ export default function Project() {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       terminal.removeEventListener('pointerdown', onPointerDown)
-      terminal.removeEventListener('wheel', onWheel)
+      root.removeEventListener('wheel', onWheel)
       terminal.removeEventListener('dblclick', onDoubleClick)
       terminal.removeEventListener('contextmenu', onContextMenu)
       root.removeEventListener('dragover', onDragOver)
@@ -191,10 +259,11 @@ export default function Project() {
         : undefined
   // Пока грузится VGA-шрифт, показываем классические песочные часы.
   const cursorStyle = fontReady ? CURSOR_STYLES[cursor] : CURSOR_WAIT
+  const rootStyle = { '--ascii-font-size': `${String(cellFontSize)}px` } as CSSProperties
 
   return (
-    <div className={styles.root} ref={rootRef}>
-      <div className={styles.terminalShell}>
+    <div className={styles.root} ref={rootRef} style={rootStyle}>
+      <div className={styles.terminalShell} ref={shellRef}>
         <div
           className={styles.terminal}
           ref={terminalRef}

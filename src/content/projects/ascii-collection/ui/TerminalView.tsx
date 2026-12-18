@@ -31,10 +31,8 @@ export function TerminalView({ screen }: { screen: ProgramOutput }) {
 
   if (screen.kind === 'art') {
     const artStyle: CSSProperties = {
-      top: `${String(screen.topRows * 16)}px`,
+      top: `calc(var(--ascii-font-size) * ${String(screen.topRows)})`,
       paddingLeft: `${String(screen.leftCols)}ch`,
-      fontSize: `${String(16 * screen.scale)}px`,
-      lineHeight: `${String(16 * screen.scale)}px`,
     }
     return (
       <div className={styles.artScreen}>
@@ -43,11 +41,11 @@ export function TerminalView({ screen }: { screen: ProgramOutput }) {
             className={styles.artBack}
             style={{
               width: `${String(screen.back.cols)}ch`,
-              height: `${String(screen.back.rows * 16)}px`,
+              height: `calc(var(--ascii-font-size) * ${String(screen.back.rows)})`,
             }}
             aria-hidden="true"
           >
-            {screen.back.label}
+            <span className={styles.artBackLabel}>{screen.back.label}</span>
           </div>
         ) : null}
         <pre className={styles.artLines} style={artStyle}>

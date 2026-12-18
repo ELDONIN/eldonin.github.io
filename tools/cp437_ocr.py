@@ -242,21 +242,23 @@ def load_ink(
     нужна для калибровки сетки; мягкая — линейная растяжка уровней без порога — для
     распознавания: при дробном масштабе приложение размывает глиф, и порог теряет
     разницу между похожими плотными символами (`$`/`S`/`8`/`%`).
-    Панель приложения и системные бары гасятся (bars=False — если кадр уже обрезан
-    до арта и отрезать верх/низ нельзя). crop — прямоугольник (x0, y0, x1, y1)
+    Панель приложения и системные бары гасятся только у полного кадра (crop=None и
+    bars=True): на обрезанном кадре плотные строки самого арта (длинные горизонтали,
+    нижнее меню) иначе принимаются за серую панель. bars=False — если кадр уже обрезан
+    до арта и отрезать верх/низ нельзя. crop — прямоугольник (x0, y0, x1, y1)
     в пикселях кадра, если на кадре есть посторонние элементы (оверлеи).
     """
     gray = np.asarray(Image.open(path).convert("L"), dtype=np.float32) / 255.0
     if crop is not None:
         x0, y0, x1, y1 = crop
         gray = gray[y0:y1, x0:x1]
-    row_mean = gray.mean(axis=1)
-    row_median = np.median(gray, axis=1)
-    panel = (row_mean > PANEL_ROW_MEAN) & (row_median > PANEL_ROW_MEAN)
 
     keep = np.ones(gray.shape, dtype=bool)
-    keep[panel] = False
     if crop is None and bars:
+        row_mean = gray.mean(axis=1)
+        row_median = np.median(gray, axis=1)
+        panel = (row_mean > PANEL_ROW_MEAN) & (row_median > PANEL_ROW_MEAN)
+        keep[panel] = False
         keep[:TOP_SKIP] = False
         keep[-BOTTOM_SKIP:] = False
 

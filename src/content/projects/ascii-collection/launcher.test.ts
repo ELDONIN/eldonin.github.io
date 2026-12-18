@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { createLauncher, resolveLauncherLayout } from './launcher'
+import { describe, expect, it, vi } from 'vitest'
+import { createLauncher, resolveLauncherLayout, type LauncherApi } from './launcher'
 import { createSettings } from './settings'
-import type { AppContext, Program } from './types'
+import type { AppContext, PointerEventLike, Program, SettingsApi } from './types'
 
 describe('launcher: сохранение вкладки', () => {
   it('по умолчанию открывает ARTS', () => {
@@ -44,7 +44,7 @@ describe('launcher: раскладка', () => {
     expect(layout.compact).toBe(true)
     expect(layout.contentX).toBe(1)
     expect(layout.contentWidth).toBe(46)
-    expect(layout.contentOffsetRows).toBe(8)
+    expect(layout.contentOffsetRows).toBe(7)
     expect(layout.tabs).toHaveLength(4)
     for (const tab of layout.tabs) {
       expect(tab.row).toBe(4)
@@ -67,14 +67,16 @@ describe('launcher: раскладка', () => {
     expect(layout.tabs.every((tab) => tab.col + tab.width <= 32)).toBe(true)
   })
 
-  it('в игре оставляет место под кнопку MENU', () => {
-    const layout = resolveLauncherLayout(48, 45, true)
-    expect(layout.menuRect).toMatchObject({ row: 4, col: 0, height: 3 })
-    expect(layout.tabs[0]?.col).toBeGreaterThanOrEqual(9)
+  it('вкладки остаются по центру экрана', () => {
+    const layout = resolveLauncherLayout(70, 45)
+    const first = layout.tabs[0]
     const last = layout.tabs[3]
+    expect(first).toBeDefined()
     expect(last).toBeDefined()
-    if (last) {
-      expect(last.col + last.width).toBeLessThanOrEqual(48)
+    if (first && last) {
+      const left = first.col
+      const right = 70 - (last.col + last.width)
+      expect(Math.abs(left - right)).toBeLessThanOrEqual(1)
     }
   })
 })
@@ -105,6 +107,135 @@ function compactContext(): AppContext {
   }
 }
 
+function desktopContext(): AppContext {
+  return { ...compactContext(), compact: false, viewportCols: 120, viewportRows: 44 }
+}
+
+function screenText(launcher: LauncherApi, ctx: AppContext, settings: SettingsApi): string {
+  return launcher
+    .render(ctx, settings)
+    .rows.map((row) => row.segments.map((segment) => segment.text).join(''))
+    .join('\n')
+}
+
+function wheelEvent(deltaY: number, deltaMode = 0): PointerEventLike {
+  return { button: 0, clientX: 0, clientY: 0, deltaY, deltaMode, preventDefault() {} }
+}
+
+function keyEvent(value: string, shiftKey = false): KeyboardEvent {
+  return { key: value, shiftKey, repeat: false, preventDefault() {} } as KeyboardEvent
+}
+
+function drainTicks(launcher: LauncherApi, ctx: AppContext): number {
+  let frames = 0
+  while (launcher.tick(ctx, 0.016) && frames < 500) {
+    frames += 1
+  }
+  return frames
+}
+
+describe('launcher: плавный скролл артов', () => {
+  it('колесо двигает список плавно: есть промежуточные кадры и остановка', () => {
+    const launcher = createLauncher()
+    const ctx = desktopContext()
+    const settings = createSettings()
+    const before = screenText(launcher, ctx, settings)
+
+    launcher.onWheel(ctx, wheelEvent(100))
+    expect(launcher.tick(ctx, 0.016)).toBe(true)
+    const mid = screenText(launcher, ctx, settings)
+    expect(mid).not.toBe(before)
+
+    const frames = drainTicks(launcher, ctx)
+    expect(frames).toBeGreaterThan(0)
+    const settled = screenText(launcher, ctx, settings)
+    expect(mid).not.toBe(settled)
+    // После остановки кадры ничего не меняют.
+    expect(launcher.tick(ctx, 0.016)).toBe(false)
+    expect(screenText(launcher, ctx, settings)).toBe(settled)
+  })
+
+  it('reduced motion: колесо переставляет список сразу, без анимации', () => {
+    const launcher = createLauncher({ prefersReducedMotion: () => true })
+    const ctx = desktopContext()
+    const settings = createSettings()
+    const before = screenText(launcher, ctx, settings)
+
+    launcher.onWheel(ctx, wheelEvent(100))
+    expect(launcher.tick(ctx, 0.016)).toBe(false)
+    expect(screenText(launcher, ctx, settings)).not.toBe(before)
+  })
+
+  it('пробел и PageDown листают список, гася браузерный скролл', () => {
+    const launcher = createLauncher()
+    const ctx = desktopContext()
+    const settings = createSettings()
+    const before = screenText(launcher, ctx, settings)
+
+    let prevented = 0
+    launcher.onKeyDown(
+      ctx,
+      {
+        key: ' ',
+        shiftKey: false,
+        preventDefault: () => {
+          prevented += 1
+        },
+      } as KeyboardEvent,
+      settings,
+    )
+    expect(prevented).toBe(1)
+    expect(launcher.tick(ctx, 0.016)).toBe(true)
+    drainTicks(launcher, ctx)
+    expect(screenText(launcher, ctx, settings)).not.toBe(before)
+
+    let pagePrevented = 0
+    launcher.onKeyDown(
+      ctx,
+      {
+        key: 'PageDown',
+        shiftKey: false,
+        preventDefault: () => {
+          pagePrevented += 1
+        },
+      } as KeyboardEvent,
+      settings,
+    )
+    expect(pagePrevented).toBe(1)
+
+    launcher.onKeyDown(ctx, keyEvent('Home'), settings)
+    drainTicks(launcher, ctx)
+    expect(screenText(launcher, ctx, settings)).toBe(before)
+  })
+
+  it('End останавливается на нижней границе: PageDown дальше не двигает', () => {
+    const launcher = createLauncher()
+    const ctx = desktopContext()
+    const settings = createSettings()
+    screenText(launcher, ctx, settings)
+
+    launcher.onKeyDown(ctx, keyEvent('End'), settings)
+    drainTicks(launcher, ctx)
+    const atEnd = screenText(launcher, ctx, settings)
+    expect(atEnd).not.toBe('')
+
+    launcher.onKeyDown(ctx, keyEvent('PageDown'), settings)
+    expect(launcher.tick(ctx, 0.016)).toBe(false)
+    expect(screenText(launcher, ctx, settings)).toBe(atEnd)
+  })
+
+  it('смена вкладки останавливает анимацию скролла', () => {
+    const launcher = createLauncher()
+    const ctx = desktopContext()
+    const settings = createSettings()
+    screenText(launcher, ctx, settings)
+    launcher.onWheel(ctx, wheelEvent(100))
+    expect(launcher.tick(ctx, 0.016)).toBe(true)
+    launcher.openTab(ctx, 1)
+    expect(launcher.tick(ctx, 0.016)).toBe(false)
+  })
+})
+
 describe('launcher: compact render', () => {
   it('рисует верхнюю полосу и не выходит за ширину терминала', () => {
     const launcher = createLauncher()
@@ -113,15 +244,61 @@ describe('launcher: compact render', () => {
     const lines = screen.rows.map((row) => row.segments.map((segment) => segment.text).join(''))
     expect(lines).toHaveLength(45)
     expect(lines[0]?.trim()).toBe('')
-    expect(lines[1]).toContain('ASCII COLLECTION')
-    expect(lines[2]?.trim()).toBe('¨'.repeat('ASCII COLLECTION'.length))
-    expect(lines[3]).toBe('═'.repeat(48))
-    expect(lines[5]).toContain('ARTS')
-    expect(lines[7]).toBe('═'.repeat(48))
+    expect(lines[1]).toContain(`╔${'═'.repeat(18)}╗`)
+    expect(lines[2]).toContain('║ ASCII COLLECTION ║')
+    expect(lines[3]).toContain(`╚${'═'.repeat(18)}╝`)
+    // Между рамкой названия и пунктами меню нет отдельной разделительной полоски.
+    expect(lines[3]).not.toBe('═'.repeat(48))
+    expect(lines[4]).toContain('▄▄▄▄▄▄')
+    expect(lines[5]).toContain('█ARTS█')
+    expect(lines[6]).toContain('▀▀▀▀▀▀')
+    // После блока вкладок нет двойной разделительной линии.
+    expect(lines.every((line) => line !== '═'.repeat(48))).toBe(true)
     expect(lines[44]?.trim()).toBe('')
     expect(lines[43]?.trim()).not.toBe('')
     expect(lines.every((line) => Array.from(line).length <= 48)).toBe(true)
     expect(screen.touchAction).toBe('none')
+  })
+
+  it('выбранная вкладка инвертирует только текст, а hover — без обода', () => {
+    const launcher = createLauncher()
+    launcher.restore({ tab: 0 })
+    const ctx = compactContext()
+    vi.stubGlobal('getComputedStyle', () => ({
+      paddingLeft: '0',
+      paddingTop: '0',
+    }))
+    const terminal = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 480, height: 720 }),
+    }
+    const measureSpan = {
+      getBoundingClientRect: () => ({ width: 10, height: 16 }),
+    }
+    const pointerCtx: AppContext = {
+      ...ctx,
+      terminal: terminal as unknown as HTMLElement,
+      measureSpan: measureSpan as unknown as HTMLElement,
+    }
+    launcher.render(pointerCtx, createSettings())
+    try {
+      launcher.onPointerMove(pointerCtx, {
+        button: 0,
+        clientX: 145,
+        clientY: 86,
+        preventDefault() {},
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    const screen = launcher.render(pointerCtx, createSettings())
+    const row = screen.rows[5]?.segments ?? []
+    const text = row.map((segment) => segment.text).join('')
+    const highlighted = row.filter((segment) => segment.cls === 'hl').map((segment) => segment.text)
+    // Под курсором вкладка GAMES: инверсия только на её тексте, плашки нет.
+    expect(text).toContain('█ARTS█')
+    expect(text).not.toContain('█GAMES█')
+    expect(text).not.toContain('▄')
+    expect(highlighted).toEqual(['ARTS', 'GAMES'])
   })
 
   it('рисует все вкладки в компактном режиме без ошибок', () => {
@@ -160,7 +337,7 @@ describe('launcher: compact render', () => {
     expect(screen).not.toHaveProperty('layers')
   })
 
-  it('рисует верхнюю полосу активной программы', () => {
+  it('рисует верхнюю полосу активной программы без кнопки MENU', () => {
     const launcher = createLauncher()
     const screen = launcher.renderCompactChrome({
       ...compactContext(),
@@ -168,11 +345,13 @@ describe('launcher: compact render', () => {
       contentOffsetRows: 4,
     })
     const lines = screen.map((row) => row.segments.map((segment) => segment.text).join(''))
-    expect(lines).toHaveLength(8)
-    expect(lines[2]?.trim()).toBe('¨'.repeat('ASCII COLLECTION'.length))
-    expect(lines[3]).toBe('═'.repeat(48))
-    expect(lines[5]).toContain('< MENU')
+    expect(lines).toHaveLength(7)
+    expect(lines[0]?.trim()).toBe('')
+    expect(lines[1]).toContain(`╔${'═'.repeat(18)}╗`)
+    expect(lines[2]).toContain('║ ASCII COLLECTION ║')
+    expect(lines[3]).toContain(`╚${'═'.repeat(18)}╝`)
     expect(lines[5]).toContain('GAMES')
-    expect(lines[7]).toBe('═'.repeat(48))
+    expect(lines.join('\n')).not.toContain('< MENU')
+    expect(lines.every((line) => line !== '═'.repeat(48))).toBe(true)
   })
 })

@@ -1,12 +1,11 @@
 /** Чистые вычисления для свайпов в ASCII Collection. */
 
-/** Сколько строк прокрутить при вертикальном смещении указателя. */
+/** Сколько строк прокрутить при вертикальном смещении указателя (дробное). */
 export function scrollRowsForDrag(deltaY: number, charHeight: number): number {
   if (!Number.isFinite(deltaY) || !Number.isFinite(charHeight) || charHeight <= 0) {
     return 0
   }
-  const rows = Math.trunc(-deltaY / charHeight)
-  return rows === 0 ? 0 : rows
+  return -deltaY / charHeight
 }
 
 /** Направление горизонтального свайпа: -1 — влево, 1 — вправо, 0 — не свайп. */

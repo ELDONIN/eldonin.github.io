@@ -5,20 +5,17 @@ import { isTapGesture, tapSide } from '@/shared/lib/host/tap'
 import type { AppContext, PointerEventLike, Program, ProgramOutput } from '../types'
 
 // Полноэкранный просмотр одного арта. Открывается кликом по арту на вкладке ARTS.
-// Сам арт рисуется крупно (32px, если помещается), а название, номер и подсказка
-// остаются обычными 16px. Страница при этом всегда 16px: крупный шрифт только у блока арта.
-// Управление: Esc - выйти, стрелки - листать. Больше ничего.
+// Арт, название и подсказка рисуются одним шрифтом 16px, без увеличения.
+// Управление: Esc - выйти, стрелки - листать. Space/PageUp/PageDown/Home/End тоже листают:
+// так клавиши браузерного скролла не прокручивают страницу поверх блока.
 
 // Внизу сверху вниз: название, пустая строка, подсказка; ещё строка запаса.
 const FOOTER_ROWS = 4
 const GAP_ROWS = 1
-const SIDE_MARGIN = 2
 const HINT = 'ESC - Exit    ARROWS - Previous, next'
 // В компактном режиме вверху видна зона выхода в меню.
 const BACK_ROWS = 3
 const BACK_COLS = 9
-// Единственное место с крупным шрифтом: сам арт рисуется вдвое крупнее (32px вместо 16px).
-const ART_SCALE = 2
 
 interface ArtViewState {
   arts: readonly AsciiArt[]
@@ -68,21 +65,18 @@ function render(programState: ArtViewState, ctx: AppContext): ProgramOutput {
   const rows = ctx.viewportRows
   const backRows = ctx.compact ? BACK_ROWS : 0
 
-  // Арт вдвое крупнее, если помещается по ширине и высоте, иначе обычного размера.
+  // Арт всегда рисуется обычным шрифтом 16px и центрируется в доступной области.
   const availRows = Math.max(1, rows - FOOTER_ROWS - GAP_ROWS - backRows)
-  const big = art.width * ART_SCALE + SIDE_MARGIN * 2 <= cols && art.height * ART_SCALE <= availRows
-  const scale: 1 | 2 = big ? 2 : 1
-  const artCols = art.width * scale
-  const artRows = art.height * scale
+  const artCols = art.width
+  const artRows = art.height
   const top = backRows + Math.max(0, Math.floor((availRows - artRows) / 2))
   const left = Math.max(0, Math.floor((cols - artCols) / 2))
 
   return {
     kind: 'art',
     rows: buildRows(art.lines),
-    scale,
     topRows: top,
-    leftCols: big ? Math.floor(left / ART_SCALE) : left,
+    leftCols: left,
     footer: ctx.compact ? [art.caption, '', 'TAP - Back / Prev / Next'] : [art.caption, '', HINT],
     touchAction: 'none',
     back: ctx.compact ? { label: '< MENU', cols: BACK_COLS, rows: BACK_ROWS } : undefined,
@@ -149,18 +143,30 @@ function onKeyDown(programState: ArtViewState, ctx: AppContext, event: KeyboardE
     return
   }
 
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+  if (event.key === 'Home' || event.key === 'End') {
     event.preventDefault()
-    if (!event.repeat) {
-      step(programState, 1)
+    const count = programState.arts.length
+    if (count > 0) {
+      programState.index = event.key === 'Home' ? 0 : count - 1
     }
     return
   }
 
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+  const next =
+    event.key === 'ArrowRight' ||
+    event.key === 'ArrowDown' ||
+    event.key === 'PageDown' ||
+    (event.key === ' ' && !event.shiftKey)
+  const previous =
+    event.key === 'ArrowLeft' ||
+    event.key === 'ArrowUp' ||
+    event.key === 'PageUp' ||
+    (event.key === ' ' && event.shiftKey)
+
+  if (next || previous) {
     event.preventDefault()
     if (!event.repeat) {
-      step(programState, -1)
+      step(programState, next ? 1 : -1)
     }
   }
 }

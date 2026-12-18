@@ -18,6 +18,14 @@ export const UI_INSET_TOP = 1
 export const UI_INSET_LEFT = 2
 // Шрифт терминала всегда 16px; знакоместо 8x16.
 export const FONT_CHAR_HEIGHT = 16
+
+// Размер шрифта, при котором знакоместо 8x16 попадает в целые физические пиксели:
+// ширина клетки равна половине кегля, поэтому подбираем чётную высоту в device px.
+export function resolveCellFontSize(dpr: number): number {
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? dpr : 1
+  const cellWidthDevice = Math.max(1, Math.round((FONT_CHAR_HEIGHT / 2) * safeDpr))
+  return (cellWidthDevice * 2) / safeDpr
+}
 export const STORAGE_PREFIX = 'ascii_os_'
 export const STORAGE_KEYS = {
   console: 'ascii_os_console_settings',

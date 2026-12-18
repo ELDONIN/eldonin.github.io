@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { horizontalSwipeDirection, scrollRowsForDrag } from './gestures'
 
 describe('scrollRowsForDrag', () => {
-  it('переводит вертикальное смещение в строки', () => {
+  it('переводит вертикальное смещение в дробные строки', () => {
     expect(scrollRowsForDrag(-32, 16)).toBe(2)
     expect(scrollRowsForDrag(32, 16)).toBe(-2)
-    expect(scrollRowsForDrag(-8, 16)).toBe(0)
+    expect(scrollRowsForDrag(-8, 16)).toBe(0.5)
   })
 
   it('не делит на некорректную высоту', () => {
